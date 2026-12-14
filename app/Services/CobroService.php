@@ -370,6 +370,22 @@ class CobroService
                 'ccf' => 'Para emitir Crédito Fiscal (CCF) faltan datos obligatorios: '.implode(', ', $missing).'.',
             ]);
         }
+
+        $codActividad = trim((string) ($receptor['codActividad'] ?? ''));
+        if (preg_match('/^\d{5,6}$/', $codActividad) !== 1) {
+            throw ValidationException::withMessages([
+                'ccf' => 'El código de actividad económica (CAT-019) debe contener 5 o 6 dígitos numéricos.',
+            ]);
+        }
+
+        foreach (['departamento' => 'departamento', 'municipio' => 'municipio', 'distrito' => 'distrito'] as $field => $label) {
+            $val = trim((string) ($receptor[$field] ?? ''));
+            if (preg_match('/^\d{2}$/', $val) !== 1) {
+                throw ValidationException::withMessages([
+                    'ccf' => "El código de {$label} del CCF debe ser numérico de 2 dígitos según catálogo MH.",
+                ]);
+            }
+        }
     }
 
     private function validateIdentificationThresholds(Pedido $pedido, float $total, ?array $receptor): void

@@ -19,6 +19,7 @@ class VentaFiscalPos extends Model
         'referencia',
         'monto_total',
         'metodo_pago',
+        'ambiente',
         'receptor',
         'fiscal_sale_id',
         'codigo_generacion',

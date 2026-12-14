@@ -19,7 +19,7 @@ class RenderDteTicket
         $config = $venta->establecimiento?->configuracionFiscal;
         $esContingencia = $venta->cola?->contingencia === true;
         $fecha = $this->fechaCarbon($venta);
-        $ambiente = (string) ($config?->ambiente ?: '01');
+        $ambiente = (string) ($venta->ambiente ?: $config?->ambiente ?: '01');
         $consultaUrl = sprintf(
             'https://admin.factura.gob.sv/consultaPublica?ambiente=%s&codGen=%s&fechaEmi=%s',
             urlencode($ambiente),

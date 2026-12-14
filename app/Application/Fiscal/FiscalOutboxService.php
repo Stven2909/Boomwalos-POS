@@ -80,6 +80,7 @@ class FiscalOutboxService
             'referencia' => $pedido->numero_seguimiento,
             'monto_total' => $this->neto($pago),
             'metodo_pago' => $pago->metodo_pago->value,
+            'ambiente' => (string) ($config->ambiente ?: '01'),
             'receptor' => $receptor,
             'codigo_generacion' => $codigoGeneracion,
             'fecha_emision' => $fechaEmision,

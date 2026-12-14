@@ -195,6 +195,20 @@ class ChargeOrder extends PosPage
             return;
         }
 
+        if (preg_match('/^\d{5,6}$/', $codActividad) !== 1) {
+            $this->ccfModalError = 'El código de actividad económica (CAT-019) debe tener 5 o 6 dígitos numéricos.';
+
+            return;
+        }
+
+        foreach (['departamento' => $departamento, 'municipio' => $municipio, 'distrito' => $distrito] as $label => $code) {
+            if (preg_match('/^\d{2}$/', $code) !== 1) {
+                $this->ccfModalError = "El código de {$label} debe ser numérico de 2 dígitos según catálogo MH.";
+
+                return;
+            }
+        }
+
         if ($correo !== '') {
             $len = mb_strlen($correo);
             if ($len < 6 || $len > 100 || ! filter_var($correo, FILTER_VALIDATE_EMAIL)) {

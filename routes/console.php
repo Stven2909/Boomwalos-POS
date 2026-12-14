@@ -1,5 +1,6 @@
 <?php
 
+use App\Console\Commands\AlertarPlazosContingencia;
 use App\Console\Commands\EnviarVentasFiscalesPendientes;
 use App\Console\Commands\PortalReconciliar;
 use App\Console\Commands\ReconciliarFiscales;
@@ -37,4 +38,10 @@ Schedule::command(SyncPortalPendientes::class)
 // contingencia o recuperación.
 Schedule::command(PortalReconciliar::class)
     ->everyFiveMinutes()
+    ->withoutOverlapping();
+
+// Alertas de plazos legales de contingencia DTE (18 h preventiva, 24 h evento,
+// 72 h / > 3 días Informe Técnico ante DGII). Corre por scheduler, nunca como job en cola.
+Schedule::command(AlertarPlazosContingencia::class)
+    ->hourly()
     ->withoutOverlapping();
