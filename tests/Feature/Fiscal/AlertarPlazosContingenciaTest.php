@@ -155,7 +155,8 @@ class AlertarPlazosContingenciaTest extends TestCase
             ->where('tipo_evento', 'contingencia_alerta_72h_informe_tecnico')
             ->firstOrFail();
 
-        $this->assertStringContainsString('posfact:contingencia:informe-presentado', (string) ($evento72->payload['accion_recomendada'] ?? ''));
+        $this->assertStringContainsString('dte_events.codigo_generacion', (string) ($evento72->payload['accion_recomendada'] ?? ''));
+        $this->assertStringContainsString('posfact:contingencia:informe-presentado {codigoEvento}', (string) ($evento72->payload['accion_recomendada'] ?? ''));
 
         // Segunda corrida no duplica registros de auditoría para el mismo nivel.
         $this->artisan('fiscal:contingencia:alertar')->assertExitCode(0);

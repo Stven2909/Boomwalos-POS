@@ -82,7 +82,10 @@ class AlertarPlazosContingencia extends Command
                 'horas_en_contingencia' => $horas,
                 'contingencia_desde' => $inicio->toIso8601String(),
                 'accion_recomendada' => $nivel === 'informe_72h'
-                    ? sprintf('Presentar Informe Técnico ante DGII y ejecutar en ST_ApiFact: php artisan posfact:contingencia:informe-presentado %s', $venta->codigo_generacion ?: '{codigoGeneracion}')
+                    ? sprintf(
+                        'Posible Informe Técnico ante DGII (> 72 h). En ST_ApiFact, identificar el Evento de Contingencia que agrupa el DTE %s (dte_events.codigo_generacion) y ejecutar: php artisan posfact:contingencia:informe-presentado {codigoEvento}',
+                        $venta->codigo_generacion ?: $venta->referencia,
+                    )
                     : 'Restablecer enlace con ApiFact y verificar php artisan schedule:run / worker de cola.',
             ];
 
