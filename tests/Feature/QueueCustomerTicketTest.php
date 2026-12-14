@@ -246,6 +246,40 @@ class QueueCustomerTicketTest extends TestCase
         $this->assertStringContainsString('admin.factura.gob.sv/consultaPublica', (string) $result->trabajo->contenido);
     }
 
+    public function test_reprint_dte_usa_created_at_cuando_fecha_emision_es_null_en_ventas_pasadas(): void
+    {
+        ConfiguracionFiscal::create([
+            'establecimiento_id' => $this->establishment->getKey(),
+            'razon_social' => 'INVERSIONES TICAS S. A. DE C. V.',
+            'nit' => '06141601141064',
+            'ambiente' => '01',
+            'codigo_establecimiento' => 'M001',
+            'codigo_punto_venta' => 'P001',
+            'fiscal_habilitada' => true,
+        ]);
+
+        $pedido = $this->chargedOrder();
+
+        $venta = VentaFiscalPos::where('pago_id', $pedido->pago->getKey())->firstOrFail();
+
+        VentaFiscalPos::query()
+            ->whereKey($venta->getKey())
+            ->update([
+                'estado' => EstadoVentaFiscal::SINCRONIZADO->value,
+                'codigo_generacion' => '22222222-3333-4444-5555-666666666666',
+                'numero_control' => 'DTE-01-M001P001-000000000000001',
+                'sello_recepcion' => '2026SELLO0000000000000000000000000000001',
+                'fecha_emision' => null,
+                'created_at' => '2026-10-18 14:30:00',
+            ]);
+
+        $result = app(ReprintDte::class)->handle($venta->fresh(), $this->cashier, 'Reimpresión posterior');
+
+        $contenido = (string) $result->trabajo?->contenido;
+        $this->assertStringContainsString('fechaEmi=2026-10-18', $contenido);
+        $this->assertStringContainsString('18/10/2026', $contenido);
+    }
+
     public function test_charge_without_printers_creates_error_jobs(): void
     {
         Impresora::query()->delete();

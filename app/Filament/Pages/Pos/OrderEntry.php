@@ -46,6 +46,8 @@ class OrderEntry extends PosPage
 
     public string $nombreCliente = '';
 
+    public string $correoCliente = '';
+
     public string $recallCode = '';
 
     public bool $recallModalOpen = false;
@@ -105,6 +107,7 @@ class OrderEntry extends PosPage
 
         $this->pedido = $pedido;
         $this->nombreCliente = (string) ($pedido->nombre_cliente ?? '');
+        $this->correoCliente = (string) ($pedido->correo_cliente ?? '');
         $this->refreshPedido();
 
         $feedback = session('pos_feedback');
@@ -181,6 +184,55 @@ class OrderEntry extends PosPage
         } catch (\Throwable $exception) {
             $this->feedback = $exception->getMessage();
         }
+    }
+
+    public function saveCustomer(?string $nombreCliente = null, ?string $correoCliente = null): bool
+    {
+        try {
+            $service = app(PedidoService::class);
+            $actor = auth()->user();
+
+            $this->pedido = $service->setCustomerEmail(
+                $this->pedido,
+                $correoCliente ?? $this->correoCliente,
+                $actor,
+            );
+
+            $this->pedido = $service->setCustomerName(
+                $this->pedido,
+                $nombreCliente ?? $this->nombreCliente,
+                $actor,
+            );
+
+            $this->nombreCliente = (string) ($this->pedido->nombre_cliente ?? '');
+            $this->correoCliente = (string) ($this->pedido->correo_cliente ?? '');
+            $this->refreshPedido();
+
+            $this->feedback = ($this->nombreCliente !== '' || $this->correoCliente !== '')
+                ? 'Datos del cliente actualizados.'
+                : 'Se limpiaron los datos del cliente.';
+
+            return true;
+        } catch (ValidationException $exception) {
+            $this->feedback = collect($exception->errors())->flatten()->first() ?? 'No se pudieron guardar los datos del cliente.';
+
+            return false;
+        } catch (\Throwable $exception) {
+            $this->feedback = $exception->getMessage();
+
+            return false;
+        }
+    }
+
+    public function goToChargeCheckout(): void
+    {
+        if (! $this->canCharge) {
+            $this->feedback = 'Agrega al menos un producto antes de pasar a cobro.';
+
+            return;
+        }
+
+        $this->redirect(ChargeOrder::getUrl(['pedido' => $this->pedido->getKey()]));
     }
 
     public function recallOrder(): void

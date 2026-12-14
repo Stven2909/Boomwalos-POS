@@ -129,6 +129,7 @@ class FacturacionAutomaticaConsumidorFinalTest extends TestCase
         $this->assertSame('01', $ventaEfectivo->cola->payload_envio['tipoDte']);
         $this->assertSame('01', $ventaEfectivo->cola->payload_envio['metodoPago']);
         $this->assertSame('EFECTIVO', $ventaEfectivo->metodo_pago);
+        $this->assertNotNull($ventaEfectivo->fecha_emision);
         $this->assertNull($ventaEfectivo->receptor);
 
         $snapshotEfectivo = PortalSnapshotOutbox::where('pedido_id', $pedidoEfectivo->getKey())->firstOrFail();
@@ -438,5 +439,43 @@ class FacturacionAutomaticaConsumidorFinalTest extends TestCase
 
         $venta = VentaFiscalPos::where('pago_id', $pago->getKey())->firstOrFail();
         $this->assertSame('01', $venta->cola->payload_envio['tipoDte']);
+    }
+
+    public function test_ccf_con_contribuyente_sin_correo_usa_correo_capturado_en_caja(): void
+    {
+        Queue::fake();
+
+        $contribuyente = ContribuyenteFrecuente::create([
+            'establecimiento_id' => $this->establishment->getKey(),
+            'nit' => '0614-220519-101-5',
+            'nrc' => '234567-8',
+            'nombre' => 'Distribuidora Sin Correo S.A. de C.V.',
+            'cod_actividad' => '46900',
+            'desc_actividad' => 'Venta al por mayor',
+            'departamento' => '06',
+            'municipio' => '23',
+            'distrito' => '14',
+            'complemento' => 'Bulevar Los Próceres, San Salvador',
+            'correo' => null,
+        ]);
+
+        $pedido = $this->nuevoPedido();
+        $pago = app(CobroService::class)->charge(
+            $pedido,
+            MetodoPago::EFECTIVO,
+            '5.00',
+            $this->cashier,
+            null,
+            [
+                'tipo_dte' => '03',
+                'correo_cliente' => '  Caja@Distribuidora.Example  ',
+                'receptor' => $contribuyente->toReceptorArray(),
+            ],
+        );
+
+        $venta = VentaFiscalPos::where('pago_id', $pago->getKey())->firstOrFail();
+        $this->assertSame('03', $venta->cola->payload_envio['tipoDte']);
+        $this->assertSame('caja@distribuidora.example', $venta->cola->payload_envio['cliente']['correo']);
+        $this->assertSame('caja@distribuidora.example', $pedido->fresh()->correo_cliente);
     }
 }

@@ -8,14 +8,24 @@
             manualDigits: '',
             customerModalOpen: false,
             customerName: @js((string) $nombreCliente),
+            customerEmail: @js((string) $correoCliente),
+            customerError: '',
             currentTotal: {{ (float) $this->total }},
 
             openCustomer() {
-                this.customerName = @js((string) $nombreCliente);
+                this.customerName = $wire.nombreCliente ?? @js((string) $nombreCliente);
+                this.customerEmail = $wire.correoCliente ?? @js((string) $correoCliente);
+                this.customerError = '';
                 this.customerModalOpen = true;
             },
-            saveCustomer() {
-                $wire.saveCustomerName(this.customerName);
+            async saveCustomer() {
+                this.customerError = '';
+                const ok = await $wire.saveCustomer(this.customerName, this.customerEmail);
+                if (ok) {
+                    this.customerModalOpen = false;
+                } else {
+                    this.customerError = $wire.feedback || 'Revisa los datos del cliente.';
+                }
             },
 
             openRecall() {
@@ -109,11 +119,16 @@
                     <button
                         type="button"
                         @click="openCustomer()"
-                        class="bw-pos-customer-pill {{ $pedido->nombre_cliente ? 'has-name' : '' }}"
-                        title="Agregar o editar el nombre del cliente (opcional)"
+                        class="bw-pos-customer-pill {{ ($pedido->nombre_cliente || $pedido->correo_cliente) ? 'has-name' : '' }}"
+                        title="{{ $pedido->correo_cliente ? 'Cliente / Correo: ' . $pedido->correo_cliente : 'Agregar o editar nombre y correo del cliente (opcional)' }}"
                     >
                         <x-heroicon-o-user class="h-4 w-4" aria-hidden="true" />
-                        <span>{{ $pedido->nombre_cliente ?: 'Cliente (opcional)' }}</span>
+                        <span>
+                            {{ $pedido->nombre_cliente ?: ($pedido->correo_cliente ? 'Correo registrado' : 'Cliente / Correo') }}
+                            @if ($pedido->nombre_cliente && $pedido->correo_cliente)
+                                · @
+                            @endif
+                        </span>
                     </button>
                     @endif
                 </div>
@@ -429,13 +444,21 @@
                             <span>COBRAR {{ $this->money($this->total) }}</span>
                         </button>
 
-                        @if ($this->isDeviceOrder)
-                            <div class="bw-pos-order-sub-actions">
+                        <div class="bw-pos-order-sub-actions">
+                            <button
+                                type="button"
+                                wire:click="goToChargeCheckout"
+                                class="bw-pos-sub-action-btn"
+                                @disabled(! $this->canCharge)
+                            >
+                                Factura / CCF / Correo
+                            </button>
+                            @if ($this->isDeviceOrder)
                                 <button type="button" wire:click="sendToCashRegister" class="bw-pos-sub-action-btn">
                                     Enviar a caja
                                 </button>
-                            </div>
-                        @endif
+                            @endif
+                        </div>
                     </div>
                     @endif
                 @else
@@ -483,7 +506,7 @@
 
                     <div class="bw-pos-change-chips">
                         <span class="bw-pos-change-chip"><x-heroicon-o-fire class="h-4 w-4" aria-hidden="true" /> <span>Comanda en cocina</span></span>
-                        <span class="bw-pos-change-chip"><x-heroicon-o-receipt-percent class="h-4 w-4" aria-hidden="true" /> <span>Ticket emitido</span></span>
+                        <span class="bw-pos-change-chip"><x-heroicon-o-receipt-percent class="h-4 w-4" aria-hidden="true" /> <span>Comprobante emitido</span></span>
                     </div>
 
                     <button type="button" wire:click="acceptChangeAndNext" class="bw-pos-change-confirm-btn" autofocus>
@@ -493,12 +516,14 @@
             </div>
         @endif
 
-        <!-- MODAL DE NOMBRE DEL CLIENTE (OPCIONAL) - TECLADO FÍSICO Y TÁCTIL -->
+        <!-- MODAL DE NOMBRE Y CORREO DEL CLIENTE (OPCIONAL) - TECLADO FÍSICO Y TÁCTIL -->
         @include('filament.admin.components.pos-customer-modal', [
             'open' => 'customerModalOpen',
             'model' => 'customerName',
+            'emailModel' => 'customerEmail',
+            'errorVar' => 'customerError',
             'title' => 'Cliente del pedido',
-            'subtitle' => 'Opcional. Escribe con el teclado o usa el táctil.',
+            'subtitle' => 'Nombre y correo opcionales. Toca el campo para usar el teclado táctil.',
             'confirmLabel' => 'Guardar cliente',
             'confirm' => 'saveCustomer()',
         ])

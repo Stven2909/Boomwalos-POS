@@ -67,7 +67,7 @@ class RenderDteTicket
 
     private function fechaCarbon(VentaFiscalPos $venta): Carbon
     {
-        $fecha = $venta->fecha_emision;
+        $fecha = $venta->fecha_emision ?? $venta->created_at;
 
         if ($fecha instanceof \DateTimeInterface) {
             return Carbon::instance($fecha)->setTimezone('America/El_Salvador');

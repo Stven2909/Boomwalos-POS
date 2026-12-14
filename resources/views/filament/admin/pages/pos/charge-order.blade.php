@@ -1,5 +1,29 @@
 <x-filament-panels::page>
-    <div class="bw-pos-page bw-pos-charge-page" x-data="{ manualOpen: false }" @keydown.window.escape="manualOpen = false">
+    <div
+        class="bw-pos-page bw-pos-charge-page"
+        x-data="{
+            manualOpen: false,
+            emailPadOpen: false,
+            emailDraft: @js((string) $correoCliente),
+            openEmailPad() {
+                this.emailDraft = $wire.correoCliente ?? '';
+                this.emailPadOpen = true;
+            },
+            appendEmail(chunk) {
+                if ((this.emailDraft + chunk).length <= 100) {
+                    this.emailDraft += chunk;
+                }
+            },
+            backspaceEmail() {
+                this.emailDraft = this.emailDraft.slice(0, -1);
+            },
+            applyEmailPad() {
+                $wire.set('correoCliente', this.emailDraft.trim().toLowerCase());
+                this.emailPadOpen = false;
+            }
+        }"
+        @keydown.window.escape="manualOpen = false; emailPadOpen = false"
+    >
         @include('filament.admin.components.pos-header', [
             'backUrl' => $this->backUrl(),
             'backLabel' => $pedido->origen_pedido?->value === \App\Enums\OrigenPedido::DISPOSITIVO->value ? 'Pendientes' : 'Pedido',
@@ -30,6 +54,141 @@
                     </div>
                     <span class="bw-pos-order-tracking">{{ $pedido->numero_seguimiento }}</span>
                 </div>
+
+                <!-- BLOQUE FISCAL COMPACTO: FACTURA (01) / CRÉDITO FISCAL (03) + CORREO OPCIONAL -->
+                <section class="bw-pos-fiscal-card" aria-label="Documento fiscal y correo del cliente">
+                    <div class="bw-pos-fiscal-top">
+                        <span class="bw-pos-fiscal-label">¿Factura o Crédito Fiscal?</span>
+                        <div class="bw-pos-dte-toggle" role="radiogroup" aria-label="Tipo de documento fiscal">
+                            <button
+                                type="button"
+                                wire:click="seleccionarTipoDte('01')"
+                                class="bw-pos-dte-option {{ $tipoDte === '01' ? 'is-selected' : '' }}"
+                                role="radio"
+                                aria-checked="{{ $tipoDte === '01' ? 'true' : 'false' }}"
+                            >
+                                Factura (01)
+                            </button>
+                            <button
+                                type="button"
+                                wire:click="seleccionarTipoDte('03')"
+                                class="bw-pos-dte-option {{ $tipoDte === '03' ? 'is-selected' : '' }}"
+                                role="radio"
+                                aria-checked="{{ $tipoDte === '03' ? 'true' : 'false' }}"
+                            >
+                                Crédito Fiscal (03)
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="bw-pos-email-row">
+                        <label class="bw-pos-email-input-wrap" for="charge-email-input">
+                            <x-heroicon-o-envelope class="h-4 w-4 shrink-0" aria-hidden="true" />
+                            <input
+                                id="charge-email-input"
+                                type="email"
+                                wire:model.blur="correoCliente"
+                                maxlength="100"
+                                autocomplete="off"
+                                placeholder="Correo del cliente (opcional · 6 a 100 caracteres)"
+                                class="bw-pos-email-input"
+                            >
+                        </label>
+                        <button type="button" @click="openEmailPad()" class="bw-pos-email-btn" title="Abrir teclado táctil para correo">
+                            <x-heroicon-o-pencil-square class="h-4 w-4" aria-hidden="true" />
+                            <span>Teclado</span>
+                        </button>
+                        <button type="button" wire:click="limpiarCorreo" class="bw-pos-email-btn is-clear" title="Cobrar sin correo (el cliente descarga por QR)">
+                            Sin correo
+                        </button>
+                    </div>
+                    <p class="bw-pos-fiscal-hint">
+                        @if (trim($correoCliente) !== '')
+                            Se enviará PDF y JSON al correo ingresado y quedará disponible con el QR del comprobante.
+                        @else
+                            Opcional: sin correo el DTE se emite igual y el cliente descarga PDF/JSON con el QR.
+                        @endif
+                    </p>
+
+                    @if ($tipoDte === '03')
+                        <div class="bw-pos-ccf-box">
+                            @if ($this->ccfCompleto)
+                                <div class="bw-pos-ccf-selected">
+                                    <div class="bw-pos-ccf-selected-info">
+                                        <strong>{{ $ccf['nombre'] }}</strong>
+                                        <span>NIT {{ $ccf['nit'] }} · NRC {{ $ccf['nrc'] }} · Distrito {{ $ccf['distrito'] }}</span>
+                                    </div>
+                                    <div class="bw-pos-ccf-selected-actions">
+                                        <button type="button" wire:click="abrirModalCcf" class="bw-pos-email-btn">Editar</button>
+                                        <button type="button" wire:click="limpiarContribuyente" class="bw-pos-email-btn is-clear">Quitar</button>
+                                    </div>
+                                </div>
+                            @else
+                                <div class="bw-pos-ccf-search-row">
+                                    <div class="bw-pos-email-input-wrap">
+                                        <x-heroicon-o-magnifying-glass class="h-4 w-4 shrink-0" aria-hidden="true" />
+                                        <input
+                                            type="search"
+                                            wire:model.live.debounce.200ms="busquedaContribuyente"
+                                            placeholder="Buscar contribuyente frecuente por NIT, NRC o nombre..."
+                                            class="bw-pos-email-input"
+                                            aria-label="Buscar contribuyente frecuente"
+                                        >
+                                    </div>
+                                    <button type="button" wire:click="abrirModalCcf" class="bw-pos-email-btn is-primary">
+                                        <x-heroicon-o-plus class="h-4 w-4" aria-hidden="true" />
+                                        <span>Nuevo CCF</span>
+                                    </button>
+                                </div>
+
+                                @if ($this->contribuyentesSugeridos->isNotEmpty())
+                                    <div class="bw-pos-ccf-results" role="list" aria-label="Contribuyentes frecuentes">
+                                        @foreach ($this->contribuyentesSugeridos as $contribuyente)
+                                            <button
+                                                type="button"
+                                                wire:key="ccf-{{ $contribuyente->getKey() }}"
+                                                wire:click="seleccionarContribuyente({{ $contribuyente->getKey() }})"
+                                                class="bw-pos-ccf-result-item"
+                                            >
+                                                <strong>{{ $contribuyente->nombre }}</strong>
+                                                <span>NIT {{ $contribuyente->nit }} · NRC {{ $contribuyente->nrc }}</span>
+                                            </button>
+                                        @endforeach
+                                    </div>
+                                @else
+                                    <p class="bw-pos-fiscal-hint">
+                                        No hay coincidencias. Usa <strong>Nuevo CCF</strong> si el cliente trae sus datos completos (incluyendo distrito) o refiere a administración antes de cerrar la venta.
+                                    </p>
+                                @endif
+                            @endif
+                        </div>
+                    @elseif ($this->requiereIdentificacion)
+                        <div class="bw-pos-art119-box" role="region" aria-label="Identificación obligatoria del receptor">
+                            <p class="bw-pos-art119-title">
+                                <x-heroicon-o-exclamation-triangle class="h-4 w-4 shrink-0" aria-hidden="true" />
+                                <span>Identificación obligatoria (Art. 119 CT): ingresa nombre y DUI o NIT del cliente.</span>
+                            </p>
+                            <div class="bw-pos-art119-grid">
+                                <input
+                                    type="text"
+                                    wire:model.blur="identificacionNombre"
+                                    maxlength="120"
+                                    placeholder="Nombre completo del cliente"
+                                    class="bw-pos-compact-input"
+                                    aria-label="Nombre completo del cliente"
+                                >
+                                <input
+                                    type="text"
+                                    wire:model.blur="identificacionDocumento"
+                                    maxlength="20"
+                                    placeholder="DUI o NIT del cliente"
+                                    class="bw-pos-compact-input"
+                                    aria-label="DUI o NIT del cliente"
+                                >
+                            </div>
+                        </div>
+                    @endif
+                </section>
 
                 <div class="bw-pos-charge-lines" aria-label="Productos de la cuenta">
                     @forelse ($this->activeDetails as $line)
@@ -83,7 +242,7 @@
                 @endif
 
                 <fieldset class="bw-pos-payment-methods">
-                    <legend>Método de pago</legend>
+                    <legend id="payment-title">Método de pago</legend>
                     @foreach (\App\Enums\MetodoPago::cases() as $method)
                         <label class="bw-pos-payment-method {{ $metodoPago === $method->value ? 'is-selected' : '' }}">
                             <input type="radio" wire:model.live="metodoPago" value="{{ $method->value }}">
@@ -152,6 +311,8 @@
                 </a>
             </aside>
         </main>
+
+        <!-- MODAL TECLADO NUMÉRICO EFECTIVO -->
         <div x-show="manualOpen" x-cloak x-trap.noscroll="manualOpen" class="bw-pos-combo-modal" role="dialog" aria-modal="true" aria-labelledby="manual-amount-modal-title">
             <button type="button" class="bw-pos-combo-backdrop" @click="manualOpen = false" aria-label="Cerrar"></button>
             <section class="bw-pos-numpad-dialog">
@@ -195,5 +356,155 @@
             </section>
         </div>
 
+        <!-- MODAL TECLADO TÁCTIL DE CORREO -->
+        <div x-show="emailPadOpen" x-cloak x-trap.noscroll="emailPadOpen" class="bw-pos-combo-modal" role="dialog" aria-modal="true" aria-labelledby="email-pad-title">
+            <button type="button" class="bw-pos-combo-backdrop" @click="emailPadOpen = false" aria-label="Cerrar"></button>
+            <section class="bw-pos-numpad-dialog bw-pos-customer-dialog">
+                <header class="bw-pos-numpad-dialog-header">
+                    <div>
+                        <span class="bw-pos-step-label">CORREO DEL CLIENTE (OPCIONAL)</span>
+                        <h2 id="email-pad-title">Ingresar correo electrónico</h2>
+                        <p>Entre 6 y 100 caracteres, o deja vacío para entregar por QR.</p>
+                    </div>
+                    <button type="button" @click="emailPadOpen = false" class="bw-pos-dialog-close" aria-label="Cerrar">
+                        <x-heroicon-o-x-mark class="h-6 w-6" />
+                    </button>
+                </header>
+
+                <label class="bw-pos-customer-input-wrap">
+                    <x-heroicon-o-envelope class="h-5 w-5" aria-hidden="true" />
+                    <input
+                        type="email"
+                        x-model="emailDraft"
+                        maxlength="100"
+                        placeholder="cliente@correo.com"
+                        class="bw-pos-customer-input"
+                        autocomplete="off"
+                        x-ref="emailPadInput"
+                        @keydown.enter.prevent="applyEmailPad()"
+                        x-effect="if (emailPadOpen) { $refs.emailPadInput.focus() }"
+                    >
+                </label>
+
+                <div class="bw-pos-keyboard" aria-label="Teclado táctil para correo electrónico">
+                    @foreach ([
+                        ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'],
+                        ['q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p'],
+                        ['a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l', '@'],
+                        ['z', 'x', 'c', 'v', 'b', 'n', 'm', '.', '_', '-'],
+                    ] as $row)
+                        <div class="bw-pos-keyboard-row">
+                            @foreach ($row as $key)
+                                <button type="button" class="bw-pos-keyboard-key" @click="appendEmail('{{ $key }}')">{{ $key }}</button>
+                            @endforeach
+                        </div>
+                    @endforeach
+                    <div class="bw-pos-keyboard-row">
+                        <button type="button" class="bw-pos-keyboard-key is-accent" @click="appendEmail('@gmail.com')">@gmail.com</button>
+                        <button type="button" class="bw-pos-keyboard-key is-accent" @click="appendEmail('@hotmail.com')">@hotmail.com</button>
+                        <button type="button" class="bw-pos-keyboard-key is-accent" @click="appendEmail('.com')">.com</button>
+                        <button type="button" class="bw-pos-keyboard-key is-backspace" @click="backspaceEmail()" aria-label="Borrar último carácter">
+                            <x-heroicon-o-backspace class="h-5 w-5" aria-hidden="true" />
+                        </button>
+                        <button type="button" class="bw-pos-keyboard-key is-clear" @click="emailDraft = ''">Sin correo</button>
+                    </div>
+                </div>
+
+                <footer class="bw-pos-numpad-dialog-footer bw-pos-customer-footer">
+                    <button type="button" @click="emailPadOpen = false" class="bw-pos-secondary-button">Cancelar</button>
+                    <button type="button" @click="applyEmailPad()" class="bw-pos-primary-button">
+                        <x-heroicon-o-check class="h-5 w-5" />
+                        <span>Aplicar correo</span>
+                    </button>
+                </footer>
+            </section>
+        </div>
+
+        <!-- MODAL CAPTURA / EDICIÓN DE CONTRIBUYENTE CCF (DTE-03) -->
+        @if ($ccfModalOpen)
+            <div class="bw-pos-combo-modal" role="dialog" aria-modal="true" aria-labelledby="ccf-modal-title">
+                <button type="button" class="bw-pos-combo-backdrop" wire:click="cerrarModalCcf" aria-label="Cerrar"></button>
+                <section class="bw-pos-combo-dialog bw-pos-ccf-dialog">
+                    <header class="bw-pos-combo-dialog-header">
+                        <div>
+                            <span class="bw-pos-step-label">CRÉDITO FISCAL (DTE-03)</span>
+                            <h2 id="ccf-modal-title">Datos del contribuyente</h2>
+                            <p>Todos los campos con * son obligatorios por esquema MH (incluyendo distrito).</p>
+                        </div>
+                        <button type="button" wire:click="cerrarModalCcf" class="bw-pos-dialog-close" aria-label="Cerrar">
+                            <x-heroicon-o-x-mark class="h-5 w-5" />
+                        </button>
+                    </header>
+
+                    @if ($ccfModalError)
+                        <div class="bw-pos-feedback is-error" role="alert">{{ $ccfModalError }}</div>
+                    @endif
+
+                    <div class="bw-pos-ccf-form-grid">
+                        <label class="bw-pos-ccf-field">
+                            <span>NIT *</span>
+                            <input type="text" wire:model="ccf.nit" maxlength="18" placeholder="06141203181110" class="bw-pos-compact-input">
+                        </label>
+                        <label class="bw-pos-ccf-field">
+                            <span>NRC *</span>
+                            <input type="text" wire:model="ccf.nrc" maxlength="10" placeholder="1234567" class="bw-pos-compact-input">
+                        </label>
+                        <label class="bw-pos-ccf-field is-span-2">
+                            <span>Nombre o razón social *</span>
+                            <input type="text" wire:model="ccf.nombre" maxlength="200" placeholder="Empresa S.A. de C.V." class="bw-pos-compact-input">
+                        </label>
+                        <label class="bw-pos-ccf-field is-span-2">
+                            <span>Nombre comercial</span>
+                            <input type="text" wire:model="ccf.nombreComercial" maxlength="150" placeholder="Opcional" class="bw-pos-compact-input">
+                        </label>
+                        <label class="bw-pos-ccf-field">
+                            <span>Cód. actividad (CAT-019) *</span>
+                            <input type="text" wire:model="ccf.codActividad" maxlength="10" placeholder="62010" class="bw-pos-compact-input">
+                        </label>
+                        <label class="bw-pos-ccf-field">
+                            <span>Descripción actividad *</span>
+                            <input type="text" wire:model="ccf.descActividad" maxlength="150" placeholder="Actividad económica" class="bw-pos-compact-input">
+                        </label>
+                        <label class="bw-pos-ccf-field">
+                            <span>Departamento (2 díg.) *</span>
+                            <input type="text" wire:model="ccf.departamento" maxlength="2" placeholder="06" class="bw-pos-compact-input">
+                        </label>
+                        <label class="bw-pos-ccf-field">
+                            <span>Municipio (2 díg.) *</span>
+                            <input type="text" wire:model="ccf.municipio" maxlength="2" placeholder="23" class="bw-pos-compact-input">
+                        </label>
+                        <label class="bw-pos-ccf-field">
+                            <span>Distrito (2 díg.) *</span>
+                            <input type="text" wire:model="ccf.distrito" maxlength="2" placeholder="14" class="bw-pos-compact-input">
+                        </label>
+                        <label class="bw-pos-ccf-field">
+                            <span>Teléfono</span>
+                            <input type="text" wire:model="ccf.telefono" maxlength="30" placeholder="Opcional" class="bw-pos-compact-input">
+                        </label>
+                        <label class="bw-pos-ccf-field is-span-2">
+                            <span>Dirección (complemento) *</span>
+                            <input type="text" wire:model="ccf.direccion" maxlength="200" placeholder="Dirección fiscal completa" class="bw-pos-compact-input">
+                        </label>
+                        <label class="bw-pos-ccf-field is-span-2">
+                            <span>Correo electrónico (opcional · 6–100)</span>
+                            <input type="email" wire:model="ccf.correo" maxlength="100" placeholder="facturas@empresa.com" class="bw-pos-compact-input">
+                        </label>
+                    </div>
+
+                    <label class="bw-pos-ccf-save-toggle">
+                        <input type="checkbox" wire:model="guardarContribuyenteFrecuente">
+                        <span>Guardar en contribuyentes frecuentes de este establecimiento</span>
+                    </label>
+
+                    <footer class="bw-pos-combo-dialog-footer">
+                        <button type="button" wire:click="cerrarModalCcf" class="bw-pos-secondary-button">Cancelar</button>
+                        <button type="button" wire:click="guardarDatosCcf" class="bw-pos-primary-button">
+                            <x-heroicon-o-check class="h-5 w-5" />
+                            <span>Usar datos CCF</span>
+                        </button>
+                    </footer>
+                </section>
+            </div>
+        @endif
     </div>
 </x-filament-panels::page>

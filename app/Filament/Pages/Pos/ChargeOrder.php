@@ -8,10 +8,12 @@ use App\Enums\EstadoLineaPedido;
 use App\Enums\MetodoPago;
 use App\Enums\OrigenPedido;
 use App\Enums\TipoPedido;
+use App\Models\ContribuyenteFrecuente;
 use App\Models\Pedido;
 use App\Services\CobroService;
 use App\Services\ConfiguracionService;
 use App\Services\Orders\OrderLinePresenter;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Validation\ValidationException;
 
 class ChargeOrder extends PosPage
@@ -29,6 +31,27 @@ class ChargeOrder extends PosPage
     public string $montoRecibido = '';
 
     public bool $tarjetaAprobada = false;
+
+    public string $tipoDte = '01';
+
+    public string $correoCliente = '';
+
+    public string $busquedaContribuyente = '';
+
+    public ?int $selectedContribuyenteId = null;
+
+    /** @var array<string, ?string> */
+    public array $ccf = [];
+
+    public bool $ccfModalOpen = false;
+
+    public bool $guardarContribuyenteFrecuente = true;
+
+    public ?string $ccfModalError = null;
+
+    public string $identificacionNombre = '';
+
+    public string $identificacionDocumento = '';
 
     public ?string $feedback = null;
 
@@ -55,6 +78,9 @@ class ChargeOrder extends PosPage
         );
 
         $this->pedido = $pedido;
+        $this->correoCliente = (string) ($pedido->correo_cliente ?? '');
+        $this->identificacionNombre = (string) ($pedido->nombre_cliente ?? '');
+        $this->ccf = $this->emptyCcf();
         $this->refreshPedido();
     }
 
@@ -70,6 +96,161 @@ class ChargeOrder extends PosPage
         if ($metodo === MetodoPago::TARJETA->value) {
             $this->montoRecibido = number_format($this->total, 2, '.', '');
         }
+    }
+
+    public function seleccionarTipoDte(string $tipo): void
+    {
+        if (! in_array($tipo, ['01', '03'], true)) {
+            return;
+        }
+
+        $this->tipoDte = $tipo;
+        $this->feedback = null;
+    }
+
+    public function limpiarCorreo(): void
+    {
+        $this->correoCliente = '';
+        if (array_key_exists('correo', $this->ccf)) {
+            $this->ccf['correo'] = null;
+        }
+        $this->feedback = null;
+    }
+
+    public function seleccionarContribuyente(int $id): void
+    {
+        $contribuyente = ContribuyenteFrecuente::query()
+            ->where('establecimiento_id', $this->establishment()->getKey())
+            ->find($id);
+
+        if (! $contribuyente) {
+            return;
+        }
+
+        $this->selectedContribuyenteId = $contribuyente->getKey();
+        $this->ccf = $contribuyente->toReceptorArray();
+        if (filled($contribuyente->correo)) {
+            $this->correoCliente = (string) $contribuyente->correo;
+        }
+        $this->busquedaContribuyente = '';
+        $this->feedback = null;
+    }
+
+    public function limpiarContribuyente(): void
+    {
+        $this->selectedContribuyenteId = null;
+        $this->ccf = $this->emptyCcf();
+        $this->feedback = null;
+    }
+
+    public function abrirModalCcf(): void
+    {
+        $this->ccfModalError = null;
+        if ($this->ccf === []) {
+            $this->ccf = $this->emptyCcf();
+        }
+        if (trim((string) ($this->ccf['correo'] ?? '')) === '' && trim($this->correoCliente) !== '') {
+            $this->ccf['correo'] = trim($this->correoCliente);
+        }
+        $this->ccfModalOpen = true;
+    }
+
+    public function cerrarModalCcf(): void
+    {
+        $this->ccfModalOpen = false;
+        $this->ccfModalError = null;
+    }
+
+    public function guardarDatosCcf(): void
+    {
+        $nit = preg_replace('/\D/', '', (string) ($this->ccf['nit'] ?? '')) ?: '';
+        $nrc = preg_replace('/\D/', '', (string) ($this->ccf['nrc'] ?? '')) ?: '';
+        $nombre = trim((string) ($this->ccf['nombre'] ?? ''));
+        $nombreComercial = trim((string) ($this->ccf['nombreComercial'] ?? ''));
+        $codActividad = trim((string) ($this->ccf['codActividad'] ?? ''));
+        $descActividad = trim((string) ($this->ccf['descActividad'] ?? ''));
+        $departamento = trim((string) ($this->ccf['departamento'] ?? ''));
+        $municipio = trim((string) ($this->ccf['municipio'] ?? ''));
+        $distrito = trim((string) ($this->ccf['distrito'] ?? ''));
+        $direccion = trim((string) ($this->ccf['direccion'] ?? ''));
+        $telefono = trim((string) ($this->ccf['telefono'] ?? ''));
+        $correo = strtolower(trim((string) ($this->ccf['correo'] ?? '')));
+
+        $required = [
+            'NIT' => $nit,
+            'NRC' => $nrc,
+            'nombre o razón social' => $nombre,
+            'código de actividad' => $codActividad,
+            'descripción de actividad' => $descActividad,
+            'departamento' => $departamento,
+            'municipio' => $municipio,
+            'distrito' => $distrito,
+            'dirección' => $direccion,
+        ];
+
+        $missing = array_keys(array_filter($required, fn (string $value): bool => $value === ''));
+        if ($missing !== []) {
+            $this->ccfModalError = 'Faltan datos obligatorios para CCF: '.implode(', ', $missing).'.';
+
+            return;
+        }
+
+        if ($correo !== '') {
+            $len = mb_strlen($correo);
+            if ($len < 6 || $len > 100 || ! filter_var($correo, FILTER_VALIDATE_EMAIL)) {
+                $this->ccfModalError = 'El correo del contribuyente no es válido (6 a 100 caracteres) o déjalo vacío.';
+
+                return;
+            }
+        }
+
+        $this->ccf = [
+            'nit' => $nit,
+            'nrc' => $nrc,
+            'nombre' => $nombre,
+            'nombreComercial' => $nombreComercial !== '' ? $nombreComercial : $nombre,
+            'codActividad' => $codActividad,
+            'descActividad' => $descActividad,
+            'departamento' => $departamento,
+            'municipio' => $municipio,
+            'distrito' => $distrito,
+            'direccion' => $direccion,
+            'telefono' => $telefono !== '' ? $telefono : null,
+            'correo' => $correo !== '' ? $correo : null,
+        ];
+
+        if ($this->guardarContribuyenteFrecuente) {
+            $contribuyente = ContribuyenteFrecuente::query()->updateOrCreate(
+                [
+                    'establecimiento_id' => $this->establishment()->getKey(),
+                    'nit' => $nit,
+                ],
+                [
+                    'nrc' => $nrc,
+                    'nombre' => $nombre,
+                    'nombre_comercial' => $nombreComercial !== '' ? $nombreComercial : $nombre,
+                    'cod_actividad' => $codActividad,
+                    'desc_actividad' => $descActividad,
+                    'departamento' => $departamento,
+                    'municipio' => $municipio,
+                    'distrito' => $distrito,
+                    'complemento' => $direccion,
+                    'telefono' => $telefono !== '' ? $telefono : null,
+                    'correo' => $correo !== '' ? $correo : null,
+                ],
+            );
+
+            $this->selectedContribuyenteId = $contribuyente->getKey();
+            $this->ccf = $contribuyente->toReceptorArray();
+        }
+
+        if ($correo !== '') {
+            $this->correoCliente = $correo;
+        }
+
+        $this->ccfModalError = null;
+        $this->ccfModalOpen = false;
+        $this->feedback = null;
     }
 
     public function ingresarDigito(string $digito): void
@@ -136,18 +317,39 @@ class ChargeOrder extends PosPage
                 ? ['aprobada' => $this->tarjetaAprobada]
                 : null;
 
+            $correoLimpio = trim($this->correoCliente);
+            $datosFiscales = [
+                'tipo_dte' => $this->tipoDte,
+                'correo_cliente' => $correoLimpio !== '' ? $correoLimpio : null,
+            ];
+
+            if ($this->tipoDte === '03') {
+                $receptor = $this->ccf;
+                if ($correoLimpio !== '') {
+                    $receptor['correo'] = $correoLimpio;
+                }
+                $datosFiscales['receptor'] = $receptor;
+            } elseif ($this->requiereIdentificacion) {
+                $datosFiscales['receptor'] = [
+                    'nombre' => trim($this->identificacionNombre),
+                    'dui' => trim($this->identificacionDocumento),
+                    'correo' => $correoLimpio !== '' ? $correoLimpio : null,
+                ];
+            }
+
             [, $comandaJobs, $ticketResult] = app(CobroService::class)->chargeAndSend(
                 $this->pedido,
                 MetodoPago::tryFrom($this->metodoPago) ?? MetodoPago::EFECTIVO,
                 $this->metodoPago === MetodoPago::EFECTIVO->value ? $this->montoRecibido : null,
                 auth()->user(),
                 $tarjeta,
+                $datosFiscales,
             );
 
             $ticketMessage = match ($ticketResult?->status) {
-                QueueTicketResult::NO_PRINTER => ' No se imprimió el ticket de cliente: no hay impresora de ticket configurada.',
-                QueueTicketResult::FAILED => ' No se pudo imprimir el ticket de cliente.',
-                default => ' Ticket de cliente en cola de impresión.',
+                QueueTicketResult::NO_PRINTER => ' No se imprimió el comprobante de pago: no hay impresora de ticket configurada.',
+                QueueTicketResult::FAILED => ' No se pudo imprimir el comprobante de pago.',
+                default => ' Comprobante de pago en cola de impresión.',
             };
 
             $kitchenMessage = $comandaJobs->isNotEmpty()
@@ -161,6 +363,47 @@ class ChargeOrder extends PosPage
         } catch (\Throwable $exception) {
             $this->feedback = $exception->getMessage();
         }
+    }
+
+    /**
+     * @return Collection<int, ContribuyenteFrecuente>
+     */
+    public function getContribuyentesSugeridosProperty(): Collection
+    {
+        $establishmentId = $this->establishment()->getKey();
+
+        if (trim($this->busquedaContribuyente) === '') {
+            return ContribuyenteFrecuente::query()
+                ->where('establecimiento_id', $establishmentId)
+                ->orderBy('nombre')
+                ->limit(5)
+                ->get();
+        }
+
+        return ContribuyenteFrecuente::buscar($establishmentId, $this->busquedaContribuyente, 6);
+    }
+
+    public function getCcfCompletoProperty(): bool
+    {
+        foreach (['nit', 'nrc', 'nombre', 'codActividad', 'descActividad', 'departamento', 'municipio', 'distrito', 'direccion'] as $field) {
+            if (trim((string) ($this->ccf[$field] ?? '')) === '') {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    public function getRequiereIdentificacionProperty(): bool
+    {
+        if ($this->tipoDte === '03') {
+            return false;
+        }
+
+        $umbral = (float) config('fiscal.umbral_identificacion', 0);
+
+        return $this->total > CobroService::ART119_UMBRAL_USD
+            || ($umbral > 0 && $this->total >= $umbral);
     }
 
     public function getActiveDetailsProperty()
@@ -228,6 +471,27 @@ class ChargeOrder extends PosPage
     public function getHasPendingKitchenLinesProperty(): bool
     {
         return $this->activeDetails->contains(fn ($line): bool => $line->tanda_id === null);
+    }
+
+    /**
+     * @return array<string, ?string>
+     */
+    private function emptyCcf(): array
+    {
+        return [
+            'nit' => '',
+            'nrc' => '',
+            'nombre' => '',
+            'nombreComercial' => '',
+            'codActividad' => '',
+            'descActividad' => '',
+            'departamento' => '',
+            'municipio' => '',
+            'distrito' => '',
+            'direccion' => '',
+            'telefono' => '',
+            'correo' => null,
+        ];
     }
 
     private function refreshPedido(): void

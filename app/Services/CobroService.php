@@ -298,10 +298,14 @@ class CobroService
             ? $datosFiscales['receptor']
             : null;
 
-        if ($receptor !== null && array_key_exists('correo', $receptor)) {
-            $receptor['correo'] = $this->validateOptionalEmail($receptor['correo']);
-        } elseif ($receptor !== null && $correo !== null && empty($receptor['email'])) {
-            $receptor['correo'] = $correo;
+        if ($receptor !== null) {
+            if (array_key_exists('correo', $receptor)) {
+                $receptor['correo'] = $this->validateOptionalEmail($receptor['correo']);
+            }
+
+            if (empty($receptor['correo']) && empty($receptor['email']) && $correo !== null) {
+                $receptor['correo'] = $correo;
+            }
         }
 
         if ($tipoDte === '03') {

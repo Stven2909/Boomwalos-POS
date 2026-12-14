@@ -6515,3 +6515,321 @@ body:has(.bw-pos-order-page) {
     gap: 6px;
 }
 
+
+/* -- Fase 5: Datos fiscales (Factura 01 / CCF 03), correo opcional y Art. 119 -- */
+.bw-pos-fiscal-card {
+    margin-top: 14px;
+    padding: 14px 16px;
+    border: 1px solid #ded9e1;
+    border-radius: 14px;
+    background: #fff;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.bw-pos-fiscal-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.bw-pos-fiscal-label {
+    color: var(--bw-primary);
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.bw-pos-dte-toggle {
+    display: inline-grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    background: #f5f2f7;
+    padding: 4px;
+    border-radius: 10px;
+}
+
+.bw-pos-dte-option {
+    min-height: 38px;
+    padding: 0 12px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: transparent;
+    color: #5b5563;
+    font-size: 13px;
+    font-weight: 750;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.bw-pos-dte-option.is-selected {
+    background: #fff;
+    border-color: var(--bw-primary);
+    color: var(--bw-primary);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+}
+
+.bw-pos-email-row {
+    display: flex;
+    align-items: stretch;
+    gap: 8px;
+}
+
+.bw-pos-email-input-wrap {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 42px;
+    padding: 0 12px;
+    border: 1.5px solid #ded9e1;
+    border-radius: 10px;
+    background: #faf9fb;
+    color: #797482;
+}
+
+.bw-pos-email-input-wrap:focus-within {
+    border-color: var(--bw-primary);
+    background: #fff;
+}
+
+.bw-pos-email-input {
+    flex: 1 1 auto;
+    min-width: 0;
+    border: 0;
+    background: transparent;
+    outline: none;
+    color: #202027;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 650;
+}
+
+.bw-pos-email-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    min-height: 42px;
+    padding: 0 12px;
+    border: 1.5px solid #ded9e1;
+    border-radius: 10px;
+    background: #fff;
+    color: #3f3a47;
+    font-size: 13px;
+    font-weight: 750;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.bw-pos-email-btn.is-primary {
+    border-color: var(--bw-primary);
+    background: var(--bw-secondary);
+    color: var(--bw-primary);
+}
+
+.bw-pos-email-btn.is-clear {
+    border-color: #f3cfd4;
+    background: #fdf6f7;
+    color: #9f2c3c;
+}
+
+.bw-pos-fiscal-hint {
+    margin: 0;
+    color: #797482;
+    font-size: 12px;
+    line-height: 1.35;
+}
+
+.bw-pos-ccf-box {
+    border-top: 1px solid #ece8ef;
+    padding-top: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.bw-pos-ccf-search-row {
+    display: flex;
+    align-items: stretch;
+    gap: 8px;
+}
+
+.bw-pos-ccf-results {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+}
+
+.bw-pos-ccf-result-item {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    padding: 8px 10px;
+    border: 1px solid #ded9e1;
+    border-radius: 10px;
+    background: #faf9fb;
+    text-align: left;
+    cursor: pointer;
+}
+
+.bw-pos-ccf-result-item:hover {
+    border-color: var(--bw-primary);
+    background: var(--bw-secondary);
+}
+
+.bw-pos-ccf-result-item strong {
+    color: #202027;
+    font-size: 13px;
+    font-weight: 750;
+    line-height: 1.2;
+}
+
+.bw-pos-ccf-result-item span {
+    color: #6b6470;
+    font-size: 11px;
+}
+
+.bw-pos-ccf-selected {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 12px;
+    border: 1.5px solid #c9b7d6;
+    border-radius: 10px;
+    background: #f6f0fa;
+}
+
+.bw-pos-ccf-selected-info {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.bw-pos-ccf-selected-info strong {
+    color: #3f284b;
+    font-size: 13px;
+    font-weight: 800;
+}
+
+.bw-pos-ccf-selected-info span {
+    color: #6b5378;
+    font-size: 12px;
+}
+
+.bw-pos-ccf-selected-actions {
+    display: inline-flex;
+    gap: 6px;
+    shrink: 0;
+}
+
+.bw-pos-ccf-dialog {
+    width: min(100% - 24px, 680px);
+    max-width: 680px;
+    max-height: calc(100vh - 24px);
+    overflow-y: auto;
+}
+
+.bw-pos-ccf-form-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin-top: 12px;
+}
+
+.bw-pos-ccf-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.bw-pos-ccf-field.is-span-2 {
+    grid-column: span 2;
+}
+
+.bw-pos-ccf-field span {
+    color: #5b5563;
+    font-size: 11px;
+    font-weight: 750;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+.bw-pos-compact-input {
+    width: 100%;
+    min-height: 38px;
+    padding: 6px 10px;
+    border: 1.5px solid #ded9e1;
+    border-radius: 8px;
+    background: #fff;
+    color: #202027;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.bw-pos-compact-input:focus {
+    outline: none;
+    border-color: var(--bw-primary);
+}
+
+.bw-pos-ccf-save-toggle {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 12px;
+    color: #3f3a47;
+    font-size: 13px;
+    font-weight: 650;
+    cursor: pointer;
+}
+
+.bw-pos-art119-box {
+    padding: 10px 12px;
+    border: 1.5px solid #f5c97a;
+    border-radius: 10px;
+    background: #fffbeb;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.bw-pos-art119-title {
+    margin: 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: #92400e;
+    font-size: 12px;
+    font-weight: 750;
+}
+
+.bw-pos-art119-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.bw-pos-customer-email-row {
+    margin-top: 10px;
+}
+
+.bw-pos-customer-email-wrap {
+    flex: 1 1 auto;
+}
+
+.bw-pos-customer-email-input {
+    font-size: 15px;
+}
+
+.bw-pos-customer-input-wrap.is-active-field {
+    border-color: var(--bw-primary);
+    background: #fff;
+}

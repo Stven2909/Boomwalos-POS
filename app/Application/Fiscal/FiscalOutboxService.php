@@ -82,7 +82,7 @@ class FiscalOutboxService
             'metodo_pago' => $pago->metodo_pago->value,
             'receptor' => $receptor,
             'codigo_generacion' => $codigoGeneracion,
-            'fecha_emision' => $contingencia ? $fechaEmision : null,
+            'fecha_emision' => $fechaEmision,
             'estado' => EstadoVentaFiscal::NO->value,
         ]);
 
