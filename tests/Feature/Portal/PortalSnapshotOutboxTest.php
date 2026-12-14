@@ -114,7 +114,7 @@ class PortalSnapshotOutboxTest extends TestCase
             ->firstOrFail();
     }
 
-    public function test_efectivo_crea_snapshot_sin_venta_fiscal(): void
+    public function test_efectivo_crea_snapshot_y_venta_fiscal(): void
     {
         Queue::fake();
 
@@ -122,13 +122,15 @@ class PortalSnapshotOutboxTest extends TestCase
         $outbox = $this->outboxFor($pago);
 
         $this->assertSame('EFECTIVO', $outbox->payload['metodo_pago']);
-        $this->assertFalse($outbox->payload['dte_esperado']);
+        $this->assertTrue($outbox->payload['dte_esperado']);
         $this->assertSame('4.00', $outbox->payload['total']);
         $this->assertSame('M001', $outbox->payload['establecimiento']);
         $this->assertSame('P001', $outbox->payload['puntoVenta']);
         $this->assertSame($pago->pedido->numero_seguimiento, $outbox->tracking);
         $this->assertSame('EN_COLA', $outbox->estado);
-        $this->assertDatabaseCount('ventas_fiscales_pos', 0);
+        $this->assertDatabaseHas('ventas_fiscales_pos', [
+            'pago_id' => $pago->getKey(),
+        ]);
 
         Queue::assertPushed(SyncPortalPedidoJob::class);
     }
@@ -336,7 +338,7 @@ class PortalSnapshotOutboxTest extends TestCase
         $payload = json_decode((string) $capturado['body'], true, 512, JSON_THROW_ON_ERROR);
         $this->assertSame($outbox->tracking, $payload['tracking']);
         $this->assertSame('EFECTIVO', $payload['metodo_pago']);
-        $this->assertFalse($payload['dte_esperado']);
+        $this->assertTrue($payload['dte_esperado']);
         $this->assertSame('4.00', $payload['total']);
         $this->assertCount(1, $payload['items']);
         $this->assertSame('Limonada fresca', $payload['items'][0]['nombre']);

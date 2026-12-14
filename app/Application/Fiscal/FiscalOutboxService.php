@@ -22,6 +22,7 @@ use App\Models\Pedido;
 use App\Models\TrabajoImpresion;
 use App\Models\VentaFiscalPos;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Throwable;
@@ -32,12 +33,18 @@ class FiscalOutboxService
         private readonly FiscalGatewayInterface $fiscalGateway,
     ) {}
 
-    public function registrarVenta(Pedido $pedido, Pago $pago, ConfiguracionFiscal $config, array $identidad = []): VentaFiscalPos
-    {
+    public function registrarVenta(
+        Pedido $pedido,
+        Pago $pago,
+        ConfiguracionFiscal $config,
+        array $identidad = [],
+        ?array $receptorExplicito = null,
+        string $tipoDteSolicitado = '01',
+    ): VentaFiscalPos {
         $establecimiento = $config->establecimiento;
         $clave = $this->claveReintento($establecimiento, $pedido, $pago);
-        $receptor = $this->receptorPendiente($pedido);
-        $tipoDte = (! empty($receptor['nrc'])) ? '03' : '01';
+        $receptor = $this->resolverReceptor($pedido, $receptorExplicito);
+        $tipoDte = ($tipoDteSolicitado === '03' || ! empty($receptor['nrc'])) ? '03' : '01';
 
         $contingencia = (bool) ($identidad['contingencia'] ?? false);
         $fechaEmision = $identidad['fecha_emision'] ?? now()->toIso8601String();
@@ -88,7 +95,7 @@ class FiscalOutboxService
             'metodoPago' => match ($venta->metodo_pago) {
                 'EFECTIVO' => '01',
                 'TARJETA' => '02',
-                'TRANSFERENCIA' => '04',
+                'TRANSFERENCIA' => '05',
                 default => '01',
             },
             'cliente' => $receptor,
@@ -127,29 +134,41 @@ class FiscalOutboxService
     /**
      * Sonda de conectividad hacia la API fiscal previa a la venta. Un fallo
      * (DNS/socket) marca la venta como contingencia y la difiere.
+     * Se cachea brevemente (default 20 s) para no congelar caja en hora pico.
      */
     public function hayConexion(): bool
     {
-        $parts = parse_url((string) config('fiscal.url'));
+        $url = (string) config('fiscal.url');
+        $ttl = (int) config('fiscal.probe_cache_seconds', 20);
 
-        if (! is_array($parts) || empty($parts['host'])) {
+        $probe = function () use ($url): bool {
+            $parts = parse_url($url);
+
+            if (! is_array($parts) || empty($parts['host'])) {
+                return false;
+            }
+
+            $scheme = $parts['scheme'] ?? 'http';
+            $host = (string) $parts['host'];
+            $port = (int) ($parts['port'] ?? ($scheme === 'https' ? 443 : 80));
+            $timeout = max(1, (int) config('fiscal.probe_timeout', 1));
+
+            $connection = @fsockopen($host, $port, $errno, $errstr, $timeout);
+
+            if (is_resource($connection)) {
+                fclose($connection);
+
+                return true;
+            }
+
             return false;
+        };
+
+        if ($ttl <= 0) {
+            return $probe();
         }
 
-        $scheme = $parts['scheme'] ?? 'http';
-        $host = (string) $parts['host'];
-        $port = (int) ($parts['port'] ?? ($scheme === 'https' ? 443 : 80));
-        $timeout = (int) config('fiscal.probe_timeout', 3);
-
-        $connection = @fsockopen($host, $port, $errno, $errstr, $timeout);
-
-        if (is_resource($connection)) {
-            fclose($connection);
-
-            return true;
-        }
-
-        return false;
+        return (bool) Cache::remember('fiscal:probe:'.sha1($url), $ttl, $probe);
     }
 
     public function enviarPendientes(?int $ventaFiscalPosId = null): int
@@ -233,7 +252,11 @@ class FiscalOutboxService
                 ]);
             });
 
-            $this->encolarReimpresionDteFinal($venta->fresh());
+            // Solo reimprime el DTE final si la venta fue emitida realmente en contingencia.
+            if ($venta->cola?->contingencia === true) {
+                $this->encolarReimpresionDteFinal($venta->fresh());
+            }
+
             $sellados++;
         }
 
@@ -380,6 +403,55 @@ class FiscalOutboxService
         return $escalones[$indice];
     }
 
+    private function resolverReceptor(Pedido $pedido, ?array $receptorExplicito): ?array
+    {
+        $receptor = $receptorExplicito ?? $this->receptorPendiente($pedido);
+        $correoValido = $this->sanitizeEmail($pedido->correo_cliente);
+
+        if ($receptor !== null) {
+            if (array_key_exists('correo', $receptor)) {
+                $receptor['correo'] = $this->sanitizeEmail($receptor['correo']);
+            } elseif ($correoValido !== null && empty($receptor['email'])) {
+                $receptor['correo'] = $correoValido;
+            }
+
+            return $receptor;
+        }
+
+        $nombre = trim((string) $pedido->nombre_cliente);
+
+        if ($correoValido !== null) {
+            return [
+                'nombre' => $nombre !== '' ? $nombre : 'Consumidor Final',
+                'correo' => $correoValido,
+            ];
+        }
+
+        if ($nombre !== '') {
+            return [
+                'nombre' => $nombre,
+                'correo' => null,
+            ];
+        }
+
+        return null;
+    }
+
+    private function sanitizeEmail(mixed $raw): ?string
+    {
+        $clean = strtolower(trim((string) ($raw ?? '')));
+
+        if ($clean === '') {
+            return null;
+        }
+
+        $length = mb_strlen($clean);
+
+        return ($length >= 6 && $length <= 100 && filter_var($clean, FILTER_VALIDATE_EMAIL))
+            ? $clean
+            : null;
+    }
+
     private function receptorPendiente(Pedido $pedido): ?array
     {
         return DocumentoFiscal::query()
@@ -390,7 +462,7 @@ class FiscalOutboxService
 
     private function claveReintento(Establecimiento $establecimiento, Pedido $pedido, Pago $pago): string
     {
-        return 'v-' . $establecimiento->getKey() . '-' . $pedido->getKey() . '-' . $pago->getKey();
+        return 'v-'.$establecimiento->getKey().'-'.$pedido->getKey().'-'.$pago->getKey();
     }
 
     private function neto(Pago $pago): string

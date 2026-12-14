@@ -3,7 +3,6 @@
 namespace App\Services\Portal;
 
 use App\Enums\EstadoLineaPedido;
-use App\Enums\MetodoPago;
 use App\Jobs\SyncPortalPedidoJob;
 use App\Models\ConfiguracionFiscal;
 use App\Models\Pago;
@@ -103,7 +102,7 @@ class PortalSnapshotRegistrar
             'fecha' => ($pago->created_at ?? now())->toIso8601String(),
             'metodo_pago' => $pago->metodo_pago->value,
             'total' => number_format($pedido->total(), 2, '.', ''),
-            'dte_esperado' => $pago->metodo_pago === MetodoPago::TARJETA,
+            'dte_esperado' => (bool) $configuracion->fiscal_habilitada,
             'items' => $items,
         ];
     }

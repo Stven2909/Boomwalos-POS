@@ -154,6 +154,47 @@ class PedidoService
         });
     }
 
+    public function setCustomerEmail(Pedido $pedido, ?string $correoCliente, User $actor): Pedido
+    {
+        return DB::transaction(function () use ($pedido, $correoCliente, $actor): Pedido {
+            $pedido = $this->lockPedido($pedido);
+
+            if (! $pedido->estado_comercial->isPayable()) {
+                throw ValidationException::withMessages([
+                    'correo_cliente' => 'Solo puedes editar el correo de un pedido abierto o pendiente de cobro.',
+                ]);
+            }
+
+            $correo = $this->normalizarCorreoCliente($correoCliente);
+
+            $pedido->update(['correo_cliente' => $correo]);
+
+            $this->audit($pedido, $actor, 'correo_cliente_actualizado', [
+                'tiene_correo' => $correo !== null,
+            ]);
+
+            return $pedido->fresh();
+        });
+    }
+
+    private function normalizarCorreoCliente(?string $correo): ?string
+    {
+        $clean = strtolower(trim((string) $correo));
+
+        if ($clean === '') {
+            return null;
+        }
+
+        $length = mb_strlen($clean);
+        if ($length < 6 || $length > 100 || ! filter_var($clean, FILTER_VALIDATE_EMAIL)) {
+            throw ValidationException::withMessages([
+                'correo_cliente' => 'Ingresa un correo electrónico válido (entre 6 y 100 caracteres) o déjalo vacío.',
+            ]);
+        }
+
+        return $clean;
+    }
+
     public function discardEmptyDraft(Pedido $pedido, User $actor, string $motivo = 'Borrador vacío abandonado'): bool
     {
         return DB::transaction(function () use ($pedido): bool {

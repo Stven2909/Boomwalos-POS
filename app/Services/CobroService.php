@@ -7,6 +7,7 @@ use App\Application\Printing\RenderCustomerTicket;
 use App\Contracts\AuditLoggerInterface;
 use App\Contracts\EstablishmentContextInterface;
 use App\Enums\EstadoComercialPedido;
+use App\Enums\EstadoDocumentoFiscal;
 use App\Enums\EstadoImpresion;
 use App\Enums\EstadoLineaPedido;
 use App\Enums\EstadoMesa;
@@ -15,6 +16,7 @@ use App\Enums\TipoImpresora;
 use App\Enums\TipoPedido;
 use App\Enums\TipoTrabajoImpresion;
 use App\Jobs\ProcessPrintJob;
+use App\Models\DocumentoFiscal;
 use App\Models\Impresora;
 use App\Models\Pago;
 use App\Models\Pedido;
@@ -29,6 +31,9 @@ use Illuminate\Validation\ValidationException;
 
 class CobroService
 {
+    /** Umbral legal obligatorio de identificación (Art. 119 Código Tributario). */
+    public const ART119_UMBRAL_USD = 25000.00;
+
     public function __construct(
         private readonly EstablishmentContextInterface $establishmentContext,
         private readonly AuditLoggerInterface $auditLogger,
@@ -44,20 +49,29 @@ class CobroService
         ?string $montoRecibido,
         User $actor,
         ?array $tarjeta = null,
+        ?array $datosFiscales = null,
     ): array {
         if (! $actor->can('cobrar_pedido')) {
             throw new AuthorizationException('No tienes permiso para cobrar pedidos.');
         }
 
-        $identidad = $metodo === MetodoPago::TARJETA
-            ? $this->fiscalSaleRegistrar->preparar($pedido)
-            : ['activa' => false, 'contingencia' => false];
+        $identidad = $this->fiscalSaleRegistrar->preparar($pedido);
 
-        [$pago, $comandaJobs, $ticketJob] = DB::transaction(function () use ($pedido, $metodo, $montoRecibido, $actor, $tarjeta, $identidad): array {
-            return $this->applyCharge($pedido, $metodo, $montoRecibido, $actor, tarjeta: $tarjeta, identidad: $identidad);
-        });
+        [$pago, $comandaJobs, $ticketJob, $fiscalContext] = DB::transaction(
+            function () use ($pedido, $metodo, $montoRecibido, $actor, $tarjeta, $identidad, $datosFiscales): array {
+                return $this->applyCharge(
+                    $pedido,
+                    $metodo,
+                    $montoRecibido,
+                    $actor,
+                    tarjeta: $tarjeta,
+                    identidad: $identidad,
+                    datosFiscales: $datosFiscales,
+                );
+            },
+        );
 
-        $this->registrarVentaFiscal($pago, $identidad);
+        $this->registrarVentaFiscal($pago, $identidad, $fiscalContext['receptor'], $fiscalContext['tipo_dte']);
 
         $comandaJobs->each(function (TrabajoImpresion $job): void {
             if ($job->estado === EstadoImpresion::PENDIENTE) {
@@ -84,20 +98,29 @@ class CobroService
         ?string $montoRecibido,
         User $actor,
         ?array $tarjeta = null,
+        ?array $datosFiscales = null,
     ): Pago {
         if (! $actor->can('cobrar_pedido')) {
             throw new AuthorizationException('No tienes permiso para cobrar pedidos.');
         }
 
-        $identidad = $metodo === MetodoPago::TARJETA
-            ? $this->fiscalSaleRegistrar->preparar($pedido)
-            : ['activa' => false, 'contingencia' => false];
+        $identidad = $this->fiscalSaleRegistrar->preparar($pedido);
 
-        [$pago] = DB::transaction(function () use ($pedido, $metodo, $montoRecibido, $actor, $tarjeta, $identidad): array {
-            return $this->applyCharge($pedido, $metodo, $montoRecibido, $actor, tarjeta: $tarjeta, identidad: $identidad);
-        });
+        [$pago, , , $fiscalContext] = DB::transaction(
+            function () use ($pedido, $metodo, $montoRecibido, $actor, $tarjeta, $identidad, $datosFiscales): array {
+                return $this->applyCharge(
+                    $pedido,
+                    $metodo,
+                    $montoRecibido,
+                    $actor,
+                    tarjeta: $tarjeta,
+                    identidad: $identidad,
+                    datosFiscales: $datosFiscales,
+                );
+            },
+        );
 
-        $this->registrarVentaFiscal($pago, $identidad);
+        $this->registrarVentaFiscal($pago, $identidad, $fiscalContext['receptor'], $fiscalContext['tipo_dte']);
 
         return $pago;
     }
@@ -109,6 +132,7 @@ class CobroService
         User $actor,
         ?array $tarjeta = null,
         array $identidad = [],
+        ?array $datosFiscales = null,
     ): array {
         $establecimientoId = $this->establishmentId();
 
@@ -159,6 +183,12 @@ class CobroService
         $total = round((float) $detalles->sum(
             fn ($detalle): float => (float) $detalle->precio_unitario * (int) $detalle->cantidad,
         ), 2);
+
+        $fiscalContext = $this->resolveAndValidateFiscalData($pedido, $total, $datosFiscales);
+
+        if ($fiscalContext['correo_actualizado']) {
+            $pedido->update(['correo_cliente' => $fiscalContext['correo_cliente']]);
+        }
 
         [$recibido, $cambio] = $this->resolveAmounts($metodo, $montoRecibido, $total);
 
@@ -213,7 +243,7 @@ class CobroService
             'motivo' => 'Cobro completado. Mesa liberada.',
         ]);
 
-        return [$pago->fresh(['pedido']), $comandaJobs, $ticketJob];
+        return [$pago->fresh(['pedido']), $comandaJobs, $ticketJob, $fiscalContext];
     }
 
     private function createTicketJob(Pedido $pedido, Pago $pago, User $actor, array $identidad = []): ?TrabajoImpresion
@@ -235,11 +265,147 @@ class CobroService
         );
     }
 
-    private function registrarVentaFiscal(Pago $pago, array $identidad = []): void
+    private function registrarVentaFiscal(
+        Pago $pago,
+        array $identidad = [],
+        ?array $receptorFiscal = null,
+        string $tipoDte = '01',
+    ): void {
+        $this->fiscalSaleRegistrar->register($pago, $identidad, $receptorFiscal, $tipoDte);
+    }
+
+    /**
+     * Valida los datos fiscales previos al cobro (correo 6–100 si se ingresó,
+     * CCF completo con distrito explícito, Art. 119 CT > $25,000 y umbral configurable).
+     *
+     * @return array{tipo_dte: string, receptor: ?array, correo_cliente: ?string, correo_actualizado: bool}
+     */
+    private function resolveAndValidateFiscalData(Pedido $pedido, float $total, ?array $datosFiscales): array
     {
-        if ($pago->metodo_pago === MetodoPago::TARJETA) {
-            $this->fiscalSaleRegistrar->register($pago, $identidad);
+        $tipoDte = (string) ($datosFiscales['tipo_dte'] ?? '01');
+
+        if (! in_array($tipoDte, ['01', '03'], true)) {
+            throw ValidationException::withMessages([
+                'tipo_dte' => 'Tipo de documento fiscal no válido. Usa Factura (01) o Crédito Fiscal (03).',
+            ]);
         }
+
+        $correoActualizado = is_array($datosFiscales) && array_key_exists('correo_cliente', $datosFiscales);
+        $correoRaw = $correoActualizado ? $datosFiscales['correo_cliente'] : $pedido->correo_cliente;
+        $correo = $this->validateOptionalEmail($correoRaw);
+
+        $receptor = isset($datosFiscales['receptor']) && is_array($datosFiscales['receptor'])
+            ? $datosFiscales['receptor']
+            : null;
+
+        if ($receptor !== null && array_key_exists('correo', $receptor)) {
+            $receptor['correo'] = $this->validateOptionalEmail($receptor['correo']);
+        } elseif ($receptor !== null && $correo !== null && empty($receptor['email'])) {
+            $receptor['correo'] = $correo;
+        }
+
+        if ($tipoDte === '03') {
+            $this->validateCcfReceptor($receptor);
+        } else {
+            $this->validateIdentificationThresholds($pedido, $total, $receptor);
+        }
+
+        return [
+            'tipo_dte' => $tipoDte,
+            'receptor' => $receptor,
+            'correo_cliente' => $correo,
+            'correo_actualizado' => $correoActualizado,
+        ];
+    }
+
+    private function validateOptionalEmail(mixed $raw): ?string
+    {
+        $clean = strtolower(trim((string) ($raw ?? '')));
+
+        if ($clean === '') {
+            return null;
+        }
+
+        $length = mb_strlen($clean);
+        if ($length < 6 || $length > 100 || ! filter_var($clean, FILTER_VALIDATE_EMAIL)) {
+            throw ValidationException::withMessages([
+                'correo_cliente' => 'El correo electrónico no es válido (debe tener entre 6 y 100 caracteres). Corrígelo o usa "Sin correo".',
+            ]);
+        }
+
+        return $clean;
+    }
+
+    private function validateCcfReceptor(?array $receptor): void
+    {
+        $required = [
+            'nit' => 'NIT',
+            'nrc' => 'NRC',
+            'nombre' => 'nombre o razón social',
+            'codActividad' => 'código de actividad económica',
+            'descActividad' => 'descripción de actividad económica',
+            'departamento' => 'departamento',
+            'municipio' => 'municipio',
+            'distrito' => 'distrito',
+        ];
+
+        $missing = [];
+        foreach ($required as $key => $label) {
+            if (trim((string) ($receptor[$key] ?? '')) === '') {
+                $missing[] = $label;
+            }
+        }
+
+        $direccion = trim((string) ($receptor['direccion'] ?? $receptor['complemento'] ?? ''));
+        if ($direccion === '') {
+            $missing[] = 'dirección';
+        }
+
+        if ($missing !== []) {
+            throw ValidationException::withMessages([
+                'ccf' => 'Para emitir Crédito Fiscal (CCF) faltan datos obligatorios: '.implode(', ', $missing).'.',
+            ]);
+        }
+    }
+
+    private function validateIdentificationThresholds(Pedido $pedido, float $total, ?array $receptor): void
+    {
+        $umbralConfigurable = (float) config('fiscal.umbral_identificacion', 0);
+        $excedeArt119 = $total > self::ART119_UMBRAL_USD;
+        $excedeUmbral = $umbralConfigurable > 0 && $total >= $umbralConfigurable;
+
+        if (! $excedeArt119 && ! $excedeUmbral) {
+            return;
+        }
+
+        $fuente = $receptor;
+        if ($fuente === null) {
+            $pendiente = DocumentoFiscal::query()
+                ->where('pedido_id', $pedido->getKey())
+                ->where('estado', EstadoDocumentoFiscal::PENDIENTE->value)
+                ->value('datos_solicitante');
+            $fuente = is_array($pendiente) ? $pendiente : [];
+        }
+
+        $nombre = trim((string) ($fuente['nombre'] ?? $pedido->nombre_cliente ?? ''));
+        $doc = preg_replace('/\D/', '', (string) ($fuente['nit'] ?? $fuente['dui'] ?? $fuente['numDocumento'] ?? $fuente['documento'] ?? ''));
+
+        if ($nombre !== '' && $doc !== '') {
+            return;
+        }
+
+        if ($excedeArt119) {
+            throw ValidationException::withMessages([
+                'identificacion' => 'Por Art. 119 del Código Tributario, toda venta mayor a $25,000.00 requiere nombre y DUI o NIT del cliente.',
+            ]);
+        }
+
+        throw ValidationException::withMessages([
+            'identificacion' => sprintf(
+                'Las ventas desde $%s requieren nombre y DUI o NIT del cliente según la configuración fiscal.',
+                number_format($umbralConfigurable, 2),
+            ),
+        ]);
     }
 
     private function validateCard(?array $tarjeta): void

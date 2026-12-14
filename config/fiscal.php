@@ -19,14 +19,22 @@ return [
 
     'timeout' => (int) env('FISCAL_API_TIMEOUT', 15),
 
-    // Timeout (segundos) de la sonda de conectividad previa a la venta.
-    'probe_timeout' => (int) env('FISCAL_PROBE_TIMEOUT', 3),
+    // Timeout (segundos) y caché de la sonda de conectividad previa a la venta.
+    'probe_timeout' => (int) env('FISCAL_PROBE_TIMEOUT', 1),
+    'probe_cache_seconds' => (int) env('FISCAL_PROBE_CACHE_SECONDS', 20),
+
+    // Umbral opcional de identificación intermedia en USD. Default 0 (desactivado):
+    // solo el tope legal de $25,000 (Art. 119 CT) aplica de fábrica.
+    'umbral_identificacion' => (float) env('FISCAL_UMBRAL_IDENTIFICACION', 0),
+
+    // URL pública del portal de autogestión (QR del comprobante).
+    'portal_url' => env('WEBFACT_URL', env('FRONTEND_URL', 'https://boomwalos.vercel.app')),
 
     'gateway' => env('FISCAL_GATEWAY', 'http'),
 
     'provisioning_token' => env('PROVISIONING_TOKEN', env('FISCAL_PROVISIONING_TOKEN', env('POSFACT_MASTER_KEY'))),
 
-    'onboarding_url' => env('FISCAL_ONBOARDING_URL', rtrim((string) env('FISCAL_API_URL', 'https://phplaravel-1581457-6620216.cloudwaysapps.com'), '/') . '/api/v1/onboarding/emisor'),
+    'onboarding_url' => env('FISCAL_ONBOARDING_URL', rtrim((string) env('FISCAL_API_URL', 'https://phplaravel-1581457-6620216.cloudwaysapps.com'), '/').'/api/v1/onboarding/emisor'),
 
     'hmac' => [
         'header' => env('FISCAL_HMAC_HEADER', 'X-Signature'),

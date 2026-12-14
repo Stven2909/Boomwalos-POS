@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\EstadoComercialPedido;
+use App\Enums\EstadoLineaPedido;
 use App\Enums\OrigenPedido;
 use App\Enums\TipoPedido;
 use Illuminate\Database\Eloquent\Model;
@@ -18,6 +19,7 @@ class Pedido extends Model
         'tipo_pedido',
         'mesa_id',
         'nombre_cliente',
+        'correo_cliente',
         'establecimiento_id',
         'usuario_id',
         'origen_pedido',
@@ -111,12 +113,12 @@ class Pedido extends Model
     {
         if ($this->relationLoaded('detalles')) {
             return (float) $this->detalles
-                ->where('estado_linea', \App\Enums\EstadoLineaPedido::ACTIVA)
+                ->where('estado_linea', EstadoLineaPedido::ACTIVA)
                 ->sum(fn (DetallePedido $detalle): float => (float) $detalle->precio_unitario * $detalle->cantidad);
         }
 
         return (float) $this->detalles()
-            ->where('estado_linea', \App\Enums\EstadoLineaPedido::ACTIVA)
+            ->where('estado_linea', EstadoLineaPedido::ACTIVA)
             ->sum(DB::raw('cantidad * precio_unitario'));
     }
 }

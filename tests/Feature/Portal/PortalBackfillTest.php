@@ -122,6 +122,8 @@ class PortalBackfillTest extends TestCase
         Http::fake(['*' => Http::response(['recibido' => true], 200)]);
 
         [$pedido] = $this->order(MetodoPago::EFECTIVO, now());
+        // Simula una venta histórica en efectivo aún sin VentaFiscalPos vinculada.
+        VentaFiscalPos::query()->where('pedido_id', $pedido->getKey())->delete();
 
         $this->runBackfill([
             '--desde' => now()->toDateString(),
@@ -134,7 +136,7 @@ class PortalBackfillTest extends TestCase
             return $request->url() === 'http://127.0.0.1:1/api/v1/portal/pedidos'
                 && $body['tracking'] === $pedido->numero_seguimiento
                 && $body['metodo_pago'] === 'EFECTIVO'
-                && $body['dte_esperado'] === false
+                && $body['dte_esperado'] === true
                 && ! array_key_exists('vinculo', $body);
         });
     }

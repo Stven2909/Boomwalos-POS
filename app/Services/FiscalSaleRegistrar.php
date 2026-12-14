@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\Application\Fiscal\FiscalOutboxService;
-use App\Enums\MetodoPago;
 use App\Models\ConfiguracionFiscal;
 use App\Models\Pago;
 use App\Models\Pedido;
@@ -37,19 +36,19 @@ class FiscalSaleRegistrar
         ];
     }
 
-    public function register(Pago $pago, array $identidad = []): void
-    {
-        if ($pago->metodo_pago !== MetodoPago::TARJETA) {
-            return;
-        }
-
+    public function register(
+        Pago $pago,
+        array $identidad = [],
+        ?array $receptorFiscal = null,
+        string $tipoDte = '01',
+    ): void {
         $configuracion = $this->configuracionPara($pago->pedido->establecimiento_id);
 
         if (! $configuracion || VentaFiscalPos::query()->where('pago_id', $pago->getKey())->exists()) {
             return;
         }
 
-        $this->outbox->registrarVenta($pago->pedido, $pago, $configuracion, $identidad);
+        $this->outbox->registrarVenta($pago->pedido, $pago, $configuracion, $identidad, $receptorFiscal, $tipoDte);
     }
 
     private function configuracionPara(?int $establecimientoId): ?ConfiguracionFiscal
