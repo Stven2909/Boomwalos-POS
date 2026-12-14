@@ -10,17 +10,22 @@ use App\Models\EventoAuditoria;
 use App\Models\User;
 use App\Models\VentaFiscalPos;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 
 /**
  * Red de seguridad administrativa (Plan Final v5.2 Fase 9):
  * Invalida una Factura de Consumidor Final (DTE-01) ya sellada usando
  * `tipoAnulacion = 2` (rescisión) con responsables reales (Regla 13.1.1.1),
- * emite el Comprobante de Crédito Fiscal (DTE-03) con distrito explícito y
- * reasigna el tracking del portal QR para que el mismo ticket sirva el 03.
+ * sondea la confirmación asíncrona en Hacienda, emite el CCF (DTE-03) de forma
+ * idempotente y reasigna el tracking del portal QR para que el mismo ticket sirva el 03.
  */
 class InvalidacionCcfService
 {
+    public const DEFAULT_MAX_POLL_ATTEMPTS = 15;
+
+    public const DEFAULT_POLL_SLEEP_MS = 2000;
+
     public function __construct(
         private readonly FiscalClient $fiscalClient,
     ) {}
@@ -58,9 +63,11 @@ class InvalidacionCcfService
     /**
      * Ejecuta el ciclo completo:
      * 1. Valida plazo legal, datos reales de responsable/solicitante y receptor CCF completo.
-     * 2. Invalida el DTE-01 en ApiFact (`tipoAnulacion = 2`) y exige confirmación `SEALED`.
-     * 3. Emite el nuevo DTE-03 (CCF) sin duplicar ingresos ante Hacienda.
-     * 4. Reasigna el tracking en `portal_pedidos` y actualiza `ventas_fiscales_pos`.
+     * 2. Invalida el DTE-01 en ApiFact (`tipoAnulacion = 2`) y sondea `/eventos` hasta `SEALED`
+     *    (porque `POST /eventos` responde 202 `NO_SEAL` y procesa en cola).
+     * 3. Emite el nuevo DTE-03 (CCF) con `fecha_emision` determinista (idempotente ante reintentos)
+     *    y persiste los datos del nuevo DTE en `ventas_fiscales_pos`.
+     * 4. Reasigna el tracking en `portal_pedidos` (si el pedido no existía en portal → 404 no bloquea).
      */
     public function invalidarYReemitirCcf(
         VentaFiscalPos $venta,
@@ -68,6 +75,8 @@ class InvalidacionCcfService
         array $datosCcf,
         User $actor,
         bool $guardarFrecuente = false,
+        int $maxPollAttempts = self::DEFAULT_MAX_POLL_ATTEMPTS,
+        int $pollSleepMs = self::DEFAULT_POLL_SLEEP_MS,
     ): VentaFiscalPos {
         $venta->loadMissing(['establecimiento.configuracionFiscal', 'pedido.detalles.producto', 'pedido.detalles.combo', 'cola']);
 
@@ -91,9 +100,10 @@ class InvalidacionCcfService
         $receptorCcf = $this->validarReceptorCcf($datosCcf);
 
         $codigoOriginal = (string) $venta->codigo_generacion;
+        $fechaEmisionOriginal = ($venta->fecha_emision ?? $venta->created_at)?->toIso8601String();
         $idempotencyInv = 'inv-01-03-'.$venta->getKey().'-'.$codigoOriginal;
 
-        // Paso 1: Invalidar el DTE original (tipoAnulacion = 2: rescindir operación).
+        // Paso 1: Invalidar el DTE original (tipoAnulacion = 2) y esperar confirmación SEALED en /eventos.
         $respInvalidacion = $this->fiscalClient->invalidarDte(
             $config,
             $codigoOriginal,
@@ -101,14 +111,18 @@ class InvalidacionCcfService
             $idempotencyInv,
         );
 
-        if (strtoupper((string) ($respInvalidacion['estadoFiscal'] ?? '')) !== 'SEALED') {
-            throw ValidationException::withMessages([
-                'invalidacion' => 'Hacienda aún no confirmó la invalidación del DTE original. No se emitió el CCF para evitar duplicar ingresos.',
-            ]);
-        }
+        $this->esperarConfirmacionInvalidacion(
+            $config,
+            $codigoOriginal,
+            $respInvalidacion,
+            $maxPollAttempts,
+            $pollSleepMs,
+        );
 
-        // Paso 2: Emitir el nuevo DTE-03 (CCF) con referencia null para evitar conflicto antes de reasignar.
-        $payloadCcf = $this->construirPayloadCcf($venta, $config, $receptorCcf, $codigoOriginal);
+        // Paso 2: Emitir el nuevo DTE-03 (CCF) con `fecha_emision` determinista para que
+        // cualquier reintento posterior (ej. si falló /reasignar) reutilice el mismo hash sin 409.
+        $fechaEmisionCcf = $this->resolverFechaEmisionDeterminista($venta);
+        $payloadCcf = $this->construirPayloadCcf($venta, $config, $receptorCcf, $codigoOriginal, $fechaEmisionCcf);
         $respCcf = $this->fiscalClient->enviarVenta($config, $payloadCcf);
 
         $nuevoCodigo = (string) ($respCcf['codigoGeneracion'] ?? $respCcf['codigo_generacion'] ?? '');
@@ -121,16 +135,6 @@ class InvalidacionCcfService
         $nuevoControl = $respCcf['numeroControl'] ?? $respCcf['numero_control'] ?? null;
         $nuevoSello = $respCcf['selloRecepcion'] ?? $respCcf['sello_recepcion'] ?? null;
         $estadoFiscalNuevo = strtoupper((string) ($respCcf['estadoFiscal'] ?? ''));
-
-        // Paso 3: Reasignar el tracking del portal QR al nuevo DTE-03.
-        if (filled($venta->referencia)) {
-            $this->fiscalClient->reasignarTrackingPortal(
-                $config,
-                (string) $venta->referencia,
-                $nuevoCodigo,
-                $invalidacionPayload['motivoAnulacion'],
-            );
-        }
 
         if ($guardarFrecuente) {
             ContribuyenteFrecuente::query()->updateOrCreate(
@@ -154,13 +158,38 @@ class InvalidacionCcfService
             );
         }
 
-        // Paso 4: Actualizar la venta fiscal local al DTE-03 vigente.
+        // Paso 3: Reasignar el tracking del portal QR al nuevo DTE-03.
+        // Si la orden no existía en portal_pedidos (404), no aborta el CCF ya emitido.
+        $portalReasignado = false;
+        if (filled($venta->referencia)) {
+            try {
+                $this->fiscalClient->reasignarTrackingPortal(
+                    $config,
+                    (string) $venta->referencia,
+                    $nuevoCodigo,
+                    $invalidacionPayload['motivoAnulacion'],
+                );
+                $portalReasignado = true;
+            } catch (FiscalApiException $exception) {
+                if ($exception->status !== 404) {
+                    throw $exception;
+                }
+
+                Log::warning('No se encontró pedido en portal_pedidos al reasignar tracking 01→03 (404); el CCF fue emitido correctamente.', [
+                    'venta_fiscal_pos_id' => $venta->getKey(),
+                    'referencia' => $venta->referencia,
+                    'codigo_nuevo' => $nuevoCodigo,
+                ]);
+            }
+        }
+
+        // Paso 4: Actualizar la venta fiscal local al DTE-03 vigente y auditar (incluye fecha_emision_original).
         $selladoNuevo = $estadoFiscalNuevo === 'SEALED' || filled($nuevoSello);
         $venta->update([
             'codigo_generacion' => $nuevoCodigo,
             'numero_control' => $nuevoControl,
             'sello_recepcion' => $nuevoSello,
-            'fecha_emision' => now(),
+            'fecha_emision' => Carbon::parse($fechaEmisionCcf),
             'ambiente' => (string) ($config->ambiente ?: $venta->ambiente ?: '01'),
             'estado' => $selladoNuevo ? EstadoVentaFiscal::SINCRONIZADO->value : EstadoVentaFiscal::NO->value,
             'sincronizado_at' => $selladoNuevo ? now() : $venta->sincronizado_at,
@@ -169,6 +198,7 @@ class InvalidacionCcfService
         if ($venta->cola !== null) {
             $payloadCola = (array) ($venta->cola->payload_envio ?? []);
             $payloadCola['tipoDte'] = '03';
+            unset($payloadCola['_reemision_ccf_fecha']);
             $venta->cola->update([
                 'payload_envio' => $payloadCola,
                 'estado' => $selladoNuevo ? EstadoColaVentaFiscal::ENVIADO->value : EstadoColaVentaFiscal::PENDIENTE->value,
@@ -183,8 +213,10 @@ class InvalidacionCcfService
             'payload' => [
                 'referencia' => $venta->referencia,
                 'codigo_invalidado' => $codigoOriginal,
+                'fecha_emision_original' => $fechaEmisionOriginal,
                 'codigo_nuevo' => $nuevoCodigo,
                 'numero_control_nuevo' => $nuevoControl,
+                'portal_reasignado' => $portalReasignado,
                 'tipo_anulacion' => 2,
                 'motivo' => $invalidacionPayload['motivoAnulacion'],
                 'responsable' => $invalidacionPayload['nombreResponsable'],
@@ -192,6 +224,91 @@ class InvalidacionCcfService
         ]);
 
         return $venta->fresh(['cola']);
+    }
+
+    private function esperarConfirmacionInvalidacion(
+        ConfiguracionFiscal $config,
+        string $codigoOriginal,
+        array $respInicial,
+        int $maxPollAttempts,
+        int $pollSleepMs,
+    ): void {
+        $estado = strtoupper((string) ($respInicial['estadoFiscal'] ?? ''));
+
+        if ($estado === 'SEALED') {
+            return;
+        }
+
+        if ($estado === 'REJECTED') {
+            throw ValidationException::withMessages([
+                'invalidacion' => 'Hacienda rechazó la invalidación del DTE original. No se emitió el CCF.',
+            ]);
+        }
+
+        $codigoEvento = (string) ($respInicial['codigoGeneracion'] ?? '');
+
+        for ($intento = 0; $intento < $maxPollAttempts; $intento++) {
+            if ($pollSleepMs > 0) {
+                usleep($pollSleepMs * 1000);
+            }
+
+            $eventos = $this->fiscalClient->consultarEventosDte($config, $codigoOriginal);
+            $estadoActual = $this->extraerEstadoInvalidacion($eventos, $codigoEvento);
+
+            if ($estadoActual === 'SEALED') {
+                return;
+            }
+
+            if ($estadoActual === 'REJECTED') {
+                throw ValidationException::withMessages([
+                    'invalidacion' => 'Hacienda rechazó la invalidación del DTE original. No se emitió el CCF.',
+                ]);
+            }
+        }
+
+        throw ValidationException::withMessages([
+            'invalidacion' => 'La invalidación fue enviada a Hacienda y sigue en proceso. Espera unos segundos y vuelve a ejecutar esta acción para completar el CCF (el reintento es seguro e idempotente).',
+        ]);
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $eventos
+     */
+    private function extraerEstadoInvalidacion(array $eventos, string $codigoEvento): string
+    {
+        foreach ($eventos as $evento) {
+            $tipo = strtoupper((string) ($evento['tipo_evento'] ?? $evento['tipoEvento'] ?? ''));
+            if ($tipo !== 'INVALIDACION') {
+                continue;
+            }
+
+            $codigo = (string) ($evento['codigo_generacion'] ?? $evento['codigoGeneracion'] ?? '');
+            if ($codigoEvento !== '' && $codigo !== '' && strcasecmp($codigo, $codigoEvento) !== 0) {
+                continue;
+            }
+
+            return strtoupper((string) ($evento['estado_fiscal'] ?? $evento['estadoFiscal'] ?? ''));
+        }
+
+        return '';
+    }
+
+    private function resolverFechaEmisionDeterminista(VentaFiscalPos $venta): string
+    {
+        $guardada = data_get($venta->cola?->payload_envio, '_reemision_ccf_fecha');
+        if (is_string($guardada) && trim($guardada) !== '') {
+            return $guardada;
+        }
+
+        $fecha = now('America/El_Salvador')->toIso8601String();
+
+        if ($venta->cola !== null) {
+            $payloadCola = (array) ($venta->cola->payload_envio ?? []);
+            $payloadCola['_reemision_ccf_fecha'] = $fecha;
+            $venta->cola->update(['payload_envio' => $payloadCola]);
+        }
+
+        return $fecha;
     }
 
     private function validarDatosInvalidacion(array $datos): array
@@ -296,6 +413,7 @@ class InvalidacionCcfService
         ConfiguracionFiscal $config,
         array $receptorCcf,
         string $codigoOriginal,
+        string $fechaEmisionCcf,
     ): array {
         $items = (array) data_get($venta->cola?->payload_envio, 'items', []);
         if ($items === [] && $venta->pedido !== null) {
@@ -334,7 +452,7 @@ class InvalidacionCcfService
             'cliente' => $receptorCcf,
             'items' => $items,
             'clave_reintento' => 'reem-ccf-'.$venta->getKey().'-'.$codigoOriginal,
-            'fecha_emision' => now()->toIso8601String(),
+            'fecha_emision' => $fechaEmisionCcf,
         ];
     }
 

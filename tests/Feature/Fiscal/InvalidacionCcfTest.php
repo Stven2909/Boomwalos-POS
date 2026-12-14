@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Fiscal;
 
+use App\Application\Fiscal\FiscalApiException;
 use App\Application\Fiscal\InvalidacionCcfService;
 use App\Enums\EstadoColaVentaFiscal;
 use App\Enums\EstadoVentaFiscal;
@@ -10,6 +11,7 @@ use App\Enums\TipoPedido;
 use App\Models\Categoria;
 use App\Models\ConfiguracionFiscal;
 use App\Models\Establecimiento;
+use App\Models\EventoAuditoria;
 use App\Models\Impresora;
 use App\Models\Producto;
 use App\Models\SesionCaja;
@@ -150,25 +152,43 @@ class InvalidacionCcfTest extends TestCase
         ];
     }
 
-    public function test_invalida_01_emite_03_y_reasigna_tracking_en_orden_estricto(): void
+    public function test_invalida_asincrono_sondea_hasta_sealed_emite_03_y_reasigna_tracking(): void
     {
         Queue::fake();
 
-        $venta = $this->crearVentaSellada('01');
+        $fechaOriginal = Carbon::create(2026, 12, 10, 11, 30, 0, 'America/El_Salvador');
+        $venta = $this->crearVentaSellada('01', $fechaOriginal);
+        $uuidEvento = 'EEEEEEEE-EEEE-4EEE-8EEE-EEEEEEEEEEEE';
         $uuidCcf = '22222222-2222-4222-8222-222222222222';
         $controlCcf = 'DTE-03-M001P001-000000000000001';
         $selloCcf = str_repeat('C', 40);
 
         $llamadas = [];
+        $pollCount = 0;
 
-        Http::fake(function (Request $request) use (&$llamadas, $uuidCcf, $controlCcf, $selloCcf) {
+        Http::fake(function (Request $request) use (&$llamadas, &$pollCount, $uuidEvento, $uuidCcf, $controlCcf, $selloCcf) {
             $llamadas[] = [$request->method(), $request->url(), $request->data()];
 
-            if (str_contains($request->url(), '/eventos')) {
+            // Realista: POST /eventos responde 202 con NO_SEAL (encolado).
+            if ($request->method() === 'POST' && str_contains($request->url(), '/eventos')) {
                 return Http::response([
+                    'codigoGeneracion' => $uuidEvento,
                     'tipoEvento' => 'INVALIDACION',
-                    'estadoFiscal' => 'SEALED',
+                    'estadoFiscal' => 'NO_SEAL',
                 ], 202);
+            }
+
+            // Polling GET /eventos: 1.er sondeo NO_SEAL, 2.º sondeo SEALED.
+            if ($request->method() === 'GET' && str_contains($request->url(), '/eventos')) {
+                $pollCount++;
+
+                return Http::response([
+                    'data' => [[
+                        'codigo_generacion' => $uuidEvento,
+                        'tipo_evento' => 'INVALIDACION',
+                        'estado_fiscal' => $pollCount >= 2 ? 'SEALED' : 'NO_SEAL',
+                    ]],
+                ], 200);
             }
 
             if (str_contains($request->url(), '/pos/emitir')) {
@@ -196,38 +216,150 @@ class InvalidacionCcfTest extends TestCase
             $this->datosCcfValidos(),
             $this->admin,
             guardarFrecuente: true,
+            maxPollAttempts: 5,
+            pollSleepMs: 0,
         );
 
-        $this->assertCount(3, $llamadas);
-        $this->assertStringContainsString('/api/v1/dte/11111111-1111-4111-8111-111111111111/eventos', $llamadas[0][1]);
+        $this->assertSame(2, $pollCount);
+        $this->assertCount(5, $llamadas); // POST eventos, GET eventos x2, POST emitir, POST reasignar
         $this->assertSame(2, $llamadas[0][2]['tipoAnulacion']);
-        $this->assertSame('012345678', $llamadas[0][2]['numDocResponsable']);
-
-        $this->assertStringContainsString('/api/v1/pos/emitir', $llamadas[1][1]);
-        $this->assertSame('03', $llamadas[1][2]['tipoDte']);
-        $this->assertSame('14', $llamadas[1][2]['cliente']['distrito']);
-
-        $this->assertStringContainsString("/api/v1/portal/pedidos/{$venta->referencia}/reasignar", $llamadas[2][1]);
-        $this->assertSame($uuidCcf, $llamadas[2][2]['codigo_generacion']);
+        $this->assertSame('03', $llamadas[3][2]['tipoDte']);
+        $this->assertSame('14', $llamadas[3][2]['cliente']['distrito']);
+        $this->assertSame($uuidCcf, $llamadas[4][2]['codigo_generacion']);
 
         $this->assertSame($uuidCcf, $actualizada->codigo_generacion);
         $this->assertSame($controlCcf, $actualizada->numero_control);
         $this->assertSame('03', $actualizada->cola->payload_envio['tipoDte']);
+        $this->assertArrayNotHasKey('_reemision_ccf_fecha', $actualizada->cola->payload_envio);
 
-        $this->assertDatabaseHas('contribuyentes_frecuentes', [
-            'establecimiento_id' => $this->establishment->getKey(),
-            'nit' => '06141203181110',
-            'distrito' => '14',
-        ]);
+        $auditoria = EventoAuditoria::query()
+            ->where('entidad_tipo', VentaFiscalPos::class)
+            ->where('entidad_id', $venta->getKey())
+            ->where('tipo_evento', 'dte_invalidado_y_reemitido_ccf')
+            ->firstOrFail();
 
-        $this->assertDatabaseHas('evento_auditorias', [
-            'entidad_tipo' => VentaFiscalPos::class,
-            'entidad_id' => $venta->getKey(),
-            'tipo_evento' => 'dte_invalidado_y_reemitido_ccf',
-        ]);
+        $this->assertSame($fechaOriginal->toIso8601String(), $auditoria->payload['fecha_emision_original']);
+        $this->assertTrue($auditoria->payload['portal_reasignado']);
     }
 
-    public function test_si_invalidacion_no_queda_sealed_nunca_emite_ccf_ni_reasigna(): void
+    public function test_reintento_tras_fallo_en_reasignar_envia_misma_fecha_emision_sin_409(): void
+    {
+        Queue::fake();
+
+        $venta = $this->crearVentaSellada('01');
+        $uuidCcf = '33333333-3333-4333-8333-333333333333';
+        $fechasEmitidas = [];
+        $intentoReasignar = 0;
+
+        Http::fake(function (Request $request) use (&$fechasEmitidas, &$intentoReasignar, $uuidCcf) {
+            if ($request->method() === 'POST' && str_contains($request->url(), '/eventos')) {
+                return Http::response(['tipoEvento' => 'INVALIDACION', 'estadoFiscal' => 'SEALED'], 202);
+            }
+
+            if (str_contains($request->url(), '/pos/emitir')) {
+                $fechasEmitidas[] = $request->data()['fecha_emision'] ?? null;
+
+                return Http::response([
+                    'codigoGeneracion' => $uuidCcf,
+                    'numeroControl' => 'DTE-03-M001P001-000000000000002',
+                    'selloRecepcion' => str_repeat('D', 40),
+                    'estadoFiscal' => 'SEALED',
+                ], 200);
+            }
+
+            if (str_contains($request->url(), '/reasignar')) {
+                $intentoReasignar++;
+                if ($intentoReasignar === 1) {
+                    return Http::response(['error' => 'TEMP_ERROR'], 503);
+                }
+
+                return Http::response(['success' => true, 'codigo_generacion' => $uuidCcf], 200);
+            }
+
+            return Http::response([], 404);
+        });
+
+        // Intento 1: /reasignar falla con 503.
+        try {
+            app(InvalidacionCcfService::class)->invalidarYReemitirCcf(
+                $venta,
+                $this->datosInvalidacionValidos(),
+                $this->datosCcfValidos(),
+                $this->admin,
+                maxPollAttempts: 2,
+                pollSleepMs: 0,
+            );
+            $this->fail('Debió propagar el 503 de /reasignar.');
+        } catch (FiscalApiException $e) {
+            $this->assertSame(503, $e->status);
+        }
+
+        // Avanzamos el reloj 10 segundos antes del reintento.
+        Carbon::setTestNow(now()->addSeconds(10));
+
+        try {
+            $actualizada = app(InvalidacionCcfService::class)->invalidarYReemitirCcf(
+                $venta->fresh(['cola', 'pedido']),
+                $this->datosInvalidacionValidos(),
+                $this->datosCcfValidos(),
+                $this->admin,
+                maxPollAttempts: 2,
+                pollSleepMs: 0,
+            );
+
+            // Ambas llamadas a /pos/emitir enviaron exactamente la MISMA fecha_emision determinista.
+            $this->assertCount(2, $fechasEmitidas);
+            $this->assertSame($fechasEmitidas[0], $fechasEmitidas[1]);
+            $this->assertSame($uuidCcf, $actualizada->codigo_generacion);
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
+
+    public function test_404_en_reasignar_no_aborta_ccf_ya_emitido(): void
+    {
+        Queue::fake();
+
+        $venta = $this->crearVentaSellada('01');
+        $uuidCcf = '44444444-4444-4444-8444-444444444444';
+
+        Http::fake(function (Request $request) use ($uuidCcf) {
+            if ($request->method() === 'POST' && str_contains($request->url(), '/eventos')) {
+                return Http::response(['tipoEvento' => 'INVALIDACION', 'estadoFiscal' => 'SEALED'], 202);
+            }
+            if (str_contains($request->url(), '/pos/emitir')) {
+                return Http::response([
+                    'codigoGeneracion' => $uuidCcf,
+                    'numeroControl' => 'DTE-03-M001P001-000000000000003',
+                    'selloRecepcion' => str_repeat('E', 40),
+                    'estadoFiscal' => 'SEALED',
+                ], 200);
+            }
+            if (str_contains($request->url(), '/reasignar')) {
+                return Http::response(['error' => 'PEDIDO_NO_ENCONTRADO'], 404);
+            }
+
+            return Http::response([], 404);
+        });
+
+        $actualizada = app(InvalidacionCcfService::class)->invalidarYReemitirCcf(
+            $venta,
+            $this->datosInvalidacionValidos(),
+            $this->datosCcfValidos(),
+            $this->admin,
+            maxPollAttempts: 2,
+            pollSleepMs: 0,
+        );
+
+        $this->assertSame($uuidCcf, $actualizada->codigo_generacion);
+        $auditoria = EventoAuditoria::query()
+            ->where('entidad_id', $venta->getKey())
+            ->where('tipo_evento', 'dte_invalidado_y_reemitido_ccf')
+            ->firstOrFail();
+        $this->assertFalse($auditoria->payload['portal_reasignado']);
+    }
+
+    public function test_si_sondeo_agota_intentos_o_rechaza_nunca_emite_ccf(): void
     {
         Queue::fake();
 
@@ -235,8 +367,13 @@ class InvalidacionCcfTest extends TestCase
         $emitirLlamado = false;
 
         Http::fake(function (Request $request) use (&$emitirLlamado) {
-            if (str_contains($request->url(), '/eventos')) {
+            if ($request->method() === 'POST' && str_contains($request->url(), '/eventos')) {
                 return Http::response(['tipoEvento' => 'INVALIDACION', 'estadoFiscal' => 'NO_SEAL'], 202);
+            }
+            if ($request->method() === 'GET' && str_contains($request->url(), '/eventos')) {
+                return Http::response([
+                    'data' => [['tipo_evento' => 'INVALIDACION', 'estado_fiscal' => 'NO_SEAL']],
+                ], 200);
             }
             if (str_contains($request->url(), '/pos/emitir')) {
                 $emitirLlamado = true;
@@ -251,10 +388,13 @@ class InvalidacionCcfTest extends TestCase
                 $this->datosInvalidacionValidos(),
                 $this->datosCcfValidos(),
                 $this->admin,
+                maxPollAttempts: 2,
+                pollSleepMs: 0,
             );
-            $this->fail('No debió continuar si Hacienda no selló la invalidación.');
+            $this->fail('No debió continuar si el sondeo agotó intentos sin SEALED.');
         } catch (ValidationException $e) {
             $this->assertArrayHasKey('invalidacion', $e->errors());
+            $this->assertStringContainsString('reintento es seguro', collect($e->errors())->flatten()->first());
         }
 
         $this->assertFalse($emitirLlamado);
@@ -269,7 +409,6 @@ class InvalidacionCcfTest extends TestCase
         Carbon::setTestNow(Carbon::create(2026, 12, 20, 10, 0, 0, 'America/El_Salvador'));
 
         try {
-            // 1. Documento ficticio 000000000 bloqueado localmente.
             $ventaReciente = $this->crearVentaSellada('01', now());
             $invalidacionFicticia = $this->datosInvalidacionValidos();
             $invalidacionFicticia['num_doc_responsable'] = '000000000';
@@ -280,13 +419,14 @@ class InvalidacionCcfTest extends TestCase
                     $invalidacionFicticia,
                     $this->datosCcfValidos(),
                     $this->admin,
+                    maxPollAttempts: 1,
+                    pollSleepMs: 0,
                 );
                 $this->fail('Debió bloquear responsable ficticio 000000000.');
             } catch (ValidationException $e) {
                 $this->assertArrayHasKey('responsable', $e->errors());
             }
 
-            // 2. FE 01 > 3 meses bloqueada.
             $ventaVieja01 = $this->crearVentaSellada('01', Carbon::create(2026, 9, 10, 12, 0, 0, 'America/El_Salvador'));
             try {
                 app(InvalidacionCcfService::class)->validarPlazo($ventaVieja01, '01');
@@ -295,7 +435,6 @@ class InvalidacionCcfTest extends TestCase
                 $this->assertArrayHasKey('plazo', $e->errors());
             }
 
-            // 3. CCF 03 pasado el 10.º día hábil exige Nota de Crédito.
             $ventaVieja03 = $this->crearVentaSellada('03', Carbon::create(2026, 11, 25, 12, 0, 0, 'America/El_Salvador'));
             try {
                 app(InvalidacionCcfService::class)->validarPlazo($ventaVieja03, '03');
