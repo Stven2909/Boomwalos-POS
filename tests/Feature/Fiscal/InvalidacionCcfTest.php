@@ -1,0 +1,312 @@
+<?php
+
+namespace Tests\Feature\Fiscal;
+
+use App\Application\Fiscal\InvalidacionCcfService;
+use App\Enums\EstadoColaVentaFiscal;
+use App\Enums\EstadoVentaFiscal;
+use App\Enums\MetodoPago;
+use App\Enums\TipoPedido;
+use App\Models\Categoria;
+use App\Models\ConfiguracionFiscal;
+use App\Models\Establecimiento;
+use App\Models\Impresora;
+use App\Models\Producto;
+use App\Models\SesionCaja;
+use App\Models\User;
+use App\Models\VentaFiscalPos;
+use App\Services\CobroService;
+use App\Services\PedidoService;
+use Database\Seeders\RolesPermissionsSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Validation\ValidationException;
+use Tests\TestCase;
+
+class InvalidacionCcfTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $admin;
+
+    private Establecimiento $establishment;
+
+    private Producto $product;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->seed(RolesPermissionsSeeder::class);
+
+        $this->admin = User::factory()->create([
+            'usuario' => '91',
+            'password' => '1234',
+        ]);
+        $this->admin->assignRole('administrador');
+
+        $this->establishment = Establecimiento::create([
+            'nombre' => 'Los Boomwalos Restaurante',
+            'direccion' => 'Los Planes de Renderos',
+        ]);
+
+        $category = Categoria::create(['nombre' => 'Pupusas']);
+        $this->product = Producto::create([
+            'categoria_id' => $category->getKey(),
+            'nombre' => 'Pupusa mixta',
+            'precio' => 3.00,
+            'disponibilidad' => 'DISPONIBLE',
+        ]);
+
+        SesionCaja::create([
+            'establecimiento_id' => $this->establishment->getKey(),
+            'usuario_apertura_id' => $this->admin->getKey(),
+            'monto_inicial' => 0,
+            'fecha_apertura' => now(),
+        ]);
+
+        Impresora::create([
+            'nombre' => 'Ticket',
+            'tipo' => 'TICKET',
+            'activa' => true,
+            'configuracion' => ['driver' => 'queue'],
+        ]);
+
+        ConfiguracionFiscal::create([
+            'establecimiento_id' => $this->establishment->getKey(),
+            'razon_social' => 'INVERSIONES TICAS S. A. DE C. V.',
+            'nit' => '06141601141064',
+            'ambiente' => '00',
+            'codigo_establecimiento' => 'M001',
+            'codigo_punto_venta' => 'P001',
+            'fiscal_habilitada' => true,
+            'cliente_key' => 'est-inv',
+            'cliente_secret' => 'secret-inv',
+            'intentos_maximos' => 3,
+        ]);
+
+        config(['fiscal.url' => 'https://apifact.test', 'fiscal.probe_timeout' => 1]);
+    }
+
+    private function crearVentaSellada(string $tipoDte = '01', ?Carbon $fecha = null): VentaFiscalPos
+    {
+        $service = app(PedidoService::class);
+        $pedido = $service->startOrder(TipoPedido::PARA_LLEVAR, $this->admin);
+        $service->addProduct($pedido, $this->product, $this->admin);
+
+        $pago = app(CobroService::class)->charge($pedido->fresh(), MetodoPago::EFECTIVO, '5.00', $this->admin);
+        $venta = VentaFiscalPos::where('pago_id', $pago->getKey())->firstOrFail();
+
+        $venta->update([
+            'estado' => EstadoVentaFiscal::SINCRONIZADO->value,
+            'codigo_generacion' => '11111111-1111-4111-8111-111111111111',
+            'numero_control' => 'DTE-01-M001P001-000000000000011',
+            'sello_recepcion' => str_repeat('S', 40),
+            'fecha_emision' => $fecha ?? now(),
+            'sincronizado_at' => $fecha ?? now(),
+        ]);
+
+        $payload = (array) $venta->cola->payload_envio;
+        $payload['tipoDte'] = $tipoDte;
+        $venta->cola->update([
+            'payload_envio' => $payload,
+            'estado' => EstadoColaVentaFiscal::ENVIADO->value,
+        ]);
+
+        return $venta->fresh(['cola', 'pedido']);
+    }
+
+    private function datosInvalidacionValidos(): array
+    {
+        return [
+            'motivo' => 'Cliente solicitó Crédito Fiscal posterior al cobro',
+            'nombre_responsable' => 'Carlos Administrador',
+            'tip_doc_responsable' => '13',
+            'num_doc_responsable' => '012345678',
+            'nombre_solicita' => 'María Representante',
+            'tip_doc_solicita' => '13',
+            'num_doc_solicita' => '098765432',
+        ];
+    }
+
+    private function datosCcfValidos(): array
+    {
+        return [
+            'nit' => '0614-120318-111-0',
+            'nrc' => '123456-7',
+            'nombre' => 'Empresa Cliente S.A. de C.V.',
+            'nombre_comercial' => 'Empresa Cliente',
+            'cod_actividad' => '62010',
+            'desc_actividad' => 'Programación informática',
+            'departamento' => '06',
+            'municipio' => '23',
+            'distrito' => '14',
+            'direccion' => 'Colonia Escalón, San Salvador',
+            'telefono' => '22334455',
+            'correo' => 'facturas@cliente.example',
+        ];
+    }
+
+    public function test_invalida_01_emite_03_y_reasigna_tracking_en_orden_estricto(): void
+    {
+        Queue::fake();
+
+        $venta = $this->crearVentaSellada('01');
+        $uuidCcf = '22222222-2222-4222-8222-222222222222';
+        $controlCcf = 'DTE-03-M001P001-000000000000001';
+        $selloCcf = str_repeat('C', 40);
+
+        $llamadas = [];
+
+        Http::fake(function (Request $request) use (&$llamadas, $uuidCcf, $controlCcf, $selloCcf) {
+            $llamadas[] = [$request->method(), $request->url(), $request->data()];
+
+            if (str_contains($request->url(), '/eventos')) {
+                return Http::response([
+                    'tipoEvento' => 'INVALIDACION',
+                    'estadoFiscal' => 'SEALED',
+                ], 202);
+            }
+
+            if (str_contains($request->url(), '/pos/emitir')) {
+                return Http::response([
+                    'codigoGeneracion' => $uuidCcf,
+                    'numeroControl' => $controlCcf,
+                    'selloRecepcion' => $selloCcf,
+                    'estadoFiscal' => 'SEALED',
+                ], 200);
+            }
+
+            if (str_contains($request->url(), '/reasignar')) {
+                return Http::response([
+                    'success' => true,
+                    'codigo_generacion' => $uuidCcf,
+                ], 200);
+            }
+
+            return Http::response([], 404);
+        });
+
+        $actualizada = app(InvalidacionCcfService::class)->invalidarYReemitirCcf(
+            $venta,
+            $this->datosInvalidacionValidos(),
+            $this->datosCcfValidos(),
+            $this->admin,
+            guardarFrecuente: true,
+        );
+
+        $this->assertCount(3, $llamadas);
+        $this->assertStringContainsString('/api/v1/dte/11111111-1111-4111-8111-111111111111/eventos', $llamadas[0][1]);
+        $this->assertSame(2, $llamadas[0][2]['tipoAnulacion']);
+        $this->assertSame('012345678', $llamadas[0][2]['numDocResponsable']);
+
+        $this->assertStringContainsString('/api/v1/pos/emitir', $llamadas[1][1]);
+        $this->assertSame('03', $llamadas[1][2]['tipoDte']);
+        $this->assertSame('14', $llamadas[1][2]['cliente']['distrito']);
+
+        $this->assertStringContainsString("/api/v1/portal/pedidos/{$venta->referencia}/reasignar", $llamadas[2][1]);
+        $this->assertSame($uuidCcf, $llamadas[2][2]['codigo_generacion']);
+
+        $this->assertSame($uuidCcf, $actualizada->codigo_generacion);
+        $this->assertSame($controlCcf, $actualizada->numero_control);
+        $this->assertSame('03', $actualizada->cola->payload_envio['tipoDte']);
+
+        $this->assertDatabaseHas('contribuyentes_frecuentes', [
+            'establecimiento_id' => $this->establishment->getKey(),
+            'nit' => '06141203181110',
+            'distrito' => '14',
+        ]);
+
+        $this->assertDatabaseHas('evento_auditorias', [
+            'entidad_tipo' => VentaFiscalPos::class,
+            'entidad_id' => $venta->getKey(),
+            'tipo_evento' => 'dte_invalidado_y_reemitido_ccf',
+        ]);
+    }
+
+    public function test_si_invalidacion_no_queda_sealed_nunca_emite_ccf_ni_reasigna(): void
+    {
+        Queue::fake();
+
+        $venta = $this->crearVentaSellada('01');
+        $emitirLlamado = false;
+
+        Http::fake(function (Request $request) use (&$emitirLlamado) {
+            if (str_contains($request->url(), '/eventos')) {
+                return Http::response(['tipoEvento' => 'INVALIDACION', 'estadoFiscal' => 'NO_SEAL'], 202);
+            }
+            if (str_contains($request->url(), '/pos/emitir')) {
+                $emitirLlamado = true;
+            }
+
+            return Http::response([], 200);
+        });
+
+        try {
+            app(InvalidacionCcfService::class)->invalidarYReemitirCcf(
+                $venta,
+                $this->datosInvalidacionValidos(),
+                $this->datosCcfValidos(),
+                $this->admin,
+            );
+            $this->fail('No debió continuar si Hacienda no selló la invalidación.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('invalidacion', $e->errors());
+        }
+
+        $this->assertFalse($emitirLlamado);
+        $this->assertSame('11111111-1111-4111-8111-111111111111', $venta->fresh()->codigo_generacion);
+    }
+
+    public function test_bloquea_plazos_vencidos_y_documentos_ficticios_antes_de_llamar_api(): void
+    {
+        Queue::fake();
+        Http::fake();
+
+        Carbon::setTestNow(Carbon::create(2026, 12, 20, 10, 0, 0, 'America/El_Salvador'));
+
+        try {
+            // 1. Documento ficticio 000000000 bloqueado localmente.
+            $ventaReciente = $this->crearVentaSellada('01', now());
+            $invalidacionFicticia = $this->datosInvalidacionValidos();
+            $invalidacionFicticia['num_doc_responsable'] = '000000000';
+
+            try {
+                app(InvalidacionCcfService::class)->invalidarYReemitirCcf(
+                    $ventaReciente,
+                    $invalidacionFicticia,
+                    $this->datosCcfValidos(),
+                    $this->admin,
+                );
+                $this->fail('Debió bloquear responsable ficticio 000000000.');
+            } catch (ValidationException $e) {
+                $this->assertArrayHasKey('responsable', $e->errors());
+            }
+
+            // 2. FE 01 > 3 meses bloqueada.
+            $ventaVieja01 = $this->crearVentaSellada('01', Carbon::create(2026, 9, 10, 12, 0, 0, 'America/El_Salvador'));
+            try {
+                app(InvalidacionCcfService::class)->validarPlazo($ventaVieja01, '01');
+                $this->fail('Debió bloquear FE 01 fuera de 3 meses.');
+            } catch (ValidationException $e) {
+                $this->assertArrayHasKey('plazo', $e->errors());
+            }
+
+            // 3. CCF 03 pasado el 10.º día hábil exige Nota de Crédito.
+            $ventaVieja03 = $this->crearVentaSellada('03', Carbon::create(2026, 11, 25, 12, 0, 0, 'America/El_Salvador'));
+            try {
+                app(InvalidacionCcfService::class)->validarPlazo($ventaVieja03, '03');
+                $this->fail('Debió bloquear CCF 03 fuera de 10 días hábiles.');
+            } catch (ValidationException $e) {
+                $this->assertStringContainsString('Nota de Crédito', collect($e->errors())->flatten()->first());
+            }
+
+            Http::assertNothingSent();
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
+}

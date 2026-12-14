@@ -3,24 +3,29 @@
 namespace App\Filament\Resources\VentaFiscalPos;
 
 use App\Application\Fiscal\FiscalOutboxService;
+use App\Application\Fiscal\InvalidacionCcfService;
 use App\Application\Printing\QueueTicketResult;
 use App\Application\Printing\ReprintDte;
 use App\Enums\EstadoVentaFiscal;
 use App\Enums\TipoDocumento;
 use App\Filament\Resources\VentaFiscalPos\Pages\ManageVentasFiscales;
+use App\Models\ContribuyenteFrecuente;
 use App\Models\VentaFiscalPos;
 use App\Services\FiscalDocumentoService;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Validation\ValidationException;
 use UnitEnum;
 
 class VentaFiscalPosResource extends Resource
@@ -124,6 +129,121 @@ class VentaFiscalPosResource extends Resource
                             ->body('Se envió la Representación Gráfica del DTE sellado a la impresora de caja.')
                             ->success()
                             ->send();
+                    }),
+                Action::make('invalidar_y_reemitir_ccf')
+                    ->label('Invalidar 01 → CCF')
+                    ->icon(Heroicon::OutlinedArrowPathRoundedSquare)
+                    ->color('danger')
+                    ->modalHeading('Invalidar Factura (01) y emitir Crédito Fiscal (03)')
+                    ->modalDescription('Rescinde el DTE-01 en Hacienda (tipoAnulacion = 2), emite el CCF (03) y reasigna el QR del comprobante.')
+                    ->visible(fn (VentaFiscalPos $record): bool => $record->estado === EstadoVentaFiscal::SINCRONIZADO
+                        && filled($record->codigo_generacion)
+                        && filled($record->sello_recepcion)
+                        && (string) data_get($record->cola?->payload_envio, 'tipoDte', '01') === '01')
+                    ->authorize(fn (): bool => auth()->user()?->can('solicitar_documento_fiscal') ?? false)
+                    ->schema([
+                        TextInput::make('motivo')
+                            ->label('Motivo de invalidación')
+                            ->default('Cliente solicita Crédito Fiscal (CCF)')
+                            ->required()
+                            ->minLength(5)
+                            ->maxLength(250),
+                        Grid::make(3)->schema([
+                            TextInput::make('nombre_responsable')->label('Responsable (quien anula)')->required()->maxLength(100),
+                            Select::make('tip_doc_responsable')->label('Tipo doc.')->options(['13' => 'DUI', '36' => 'NIT'])->default('13')->required(),
+                            TextInput::make('num_doc_responsable')->label('Documento responsable')->required()->maxLength(25),
+                        ]),
+                        Grid::make(3)->schema([
+                            TextInput::make('nombre_solicita')->label('Solicitante (cliente)')->required()->maxLength(100),
+                            Select::make('tip_doc_solicita')->label('Tipo doc.')->options(['13' => 'DUI', '36' => 'NIT'])->default('13')->required(),
+                            TextInput::make('num_doc_solicita')->label('Documento solicitante')->required()->maxLength(25),
+                        ]),
+                        Select::make('contribuyente_frecuente_id')
+                            ->label('Cargar contribuyente frecuente (opcional)')
+                            ->options(fn (VentaFiscalPos $record): array => ContribuyenteFrecuente::query()
+                                ->where('establecimiento_id', $record->establecimiento_id)
+                                ->orderBy('nombre')
+                                ->get()
+                                ->mapWithKeys(fn (ContribuyenteFrecuente $c): array => [$c->getKey() => "{$c->nombre} (NIT {$c->nit} · NRC {$c->nrc})"])
+                                ->all())
+                            ->searchable()
+                            ->live()
+                            ->afterStateUpdated(function (?int $state, Set $set): void {
+                                if (! $state) {
+                                    return;
+                                }
+                                $c = ContribuyenteFrecuente::find($state);
+                                if (! $c) {
+                                    return;
+                                }
+                                $set('nit', $c->nit);
+                                $set('nrc', $c->nrc);
+                                $set('nombre', $c->nombre);
+                                $set('nombre_comercial', $c->nombre_comercial);
+                                $set('cod_actividad', $c->cod_actividad);
+                                $set('desc_actividad', $c->desc_actividad);
+                                $set('departamento', $c->departamento);
+                                $set('municipio', $c->municipio);
+                                $set('distrito', $c->distrito);
+                                $set('direccion', $c->complemento);
+                                $set('telefono', $c->telefono);
+                                $set('correo', $c->correo);
+                            }),
+                        Grid::make(2)->schema([
+                            TextInput::make('nit')->label('NIT CCF')->required()->maxLength(18),
+                            TextInput::make('nrc')->label('NRC CCF')->required()->maxLength(10),
+                            TextInput::make('nombre')->label('Razón social CCF')->required()->maxLength(200),
+                            TextInput::make('nombre_comercial')->label('Nombre comercial')->maxLength(150),
+                            TextInput::make('cod_actividad')->label('Cód. actividad (5–6 díg.)')->required()->maxLength(6),
+                            TextInput::make('desc_actividad')->label('Descripción actividad')->required()->maxLength(150),
+                        ]),
+                        Grid::make(3)->schema([
+                            TextInput::make('departamento')->label('Depto. (2 díg.)')->required()->maxLength(2),
+                            TextInput::make('municipio')->label('Muni. (2 díg.)')->required()->maxLength(2),
+                            TextInput::make('distrito')->label('Distrito (2 díg.)')->required()->maxLength(2),
+                        ]),
+                        Grid::make(2)->schema([
+                            TextInput::make('direccion')->label('Dirección fiscal')->required()->maxLength(200),
+                            TextInput::make('telefono')->label('Teléfono')->maxLength(30),
+                            TextInput::make('correo')->label('Correo (6–100, opcional)')->email()->maxLength(100),
+                        ]),
+                        Checkbox::make('guardar_frecuente')
+                            ->label('Guardar contribuyente en frecuentes')
+                            ->default(true),
+                    ])
+                    ->action(function (Action $action, array $data): void {
+                        $venta = $action->getRecord();
+                        if (! $venta instanceof VentaFiscalPos) {
+                            return;
+                        }
+
+                        try {
+                            $actualizada = app(InvalidacionCcfService::class)->invalidarYReemitirCcf(
+                                $venta,
+                                $data,
+                                $data,
+                                auth()->user(),
+                                (bool) ($data['guardar_frecuente'] ?? false),
+                            );
+
+                            Notification::make()
+                                ->title('Factura invalidada y CCF emitido')
+                                ->body("Nuevo código de generación: {$actualizada->codigo_generacion}. El QR del comprobante ya apunta al CCF.")
+                                ->success()
+                                ->send();
+                        } catch (ValidationException $e) {
+                            Notification::make()
+                                ->title('No se pudo completar la invalidación')
+                                ->body((string) (collect($e->errors())->flatten()->first() ?? 'Revisa los datos ingresados.'))
+                                ->danger()
+                                ->send();
+                        } catch (\Throwable $e) {
+                            Notification::make()
+                                ->title('Error de comunicación fiscal')
+                                ->body($e->getMessage())
+                                ->danger()
+                                ->send();
+                        }
                     }),
                 Action::make('solicitar_documento')
                     ->label('Solicitar documento')

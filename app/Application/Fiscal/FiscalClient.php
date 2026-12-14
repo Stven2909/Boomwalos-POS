@@ -128,4 +128,75 @@ class FiscalClient implements FiscalGatewayInterface
 
         return $respuesta->json();
     }
+
+    /**
+     * Envía un evento fiscal (p. ej. INVALIDACION) para un DTE existente usando HMAC.
+     */
+    public function invalidarDte(
+        ConfiguracionFiscal $config,
+        string $codigoGeneracion,
+        array $payload,
+        string $idempotencyKey,
+    ): array {
+        $path = '/api/v1/dte/'.rawurlencode($codigoGeneracion).'/eventos';
+        $url = rtrim((string) config('fiscal.url'), '/').$path;
+        $body = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+        $timestamp = time();
+        $nonce = (string) Str::uuid();
+        $firma = HmacSigner::sign('POST', $path, $timestamp, $nonce, $body, (string) $config->cliente_secret);
+
+        $respuesta = Http::withHeaders([
+            (string) config('fiscal.hmac.key_header') => (string) $config->cliente_key,
+            (string) config('fiscal.hmac.timestamp_header') => (string) $timestamp,
+            (string) config('fiscal.hmac.nonce_header', 'X-Nonce') => $nonce,
+            (string) config('fiscal.hmac.header') => $firma,
+            'Idempotency-Key' => $idempotencyKey,
+        ])
+            ->withBody($body, 'application/json')
+            ->timeout((int) config('fiscal.timeout', 15))
+            ->post($url);
+
+        if (! $respuesta->successful()) {
+            throw new FiscalApiException($respuesta->status(), (string) $respuesta->body());
+        }
+
+        return $respuesta->json() ?? [];
+    }
+
+    /**
+     * Reasigna el tracking del portal QR de un DTE ya invalidado (01) al nuevo
+     * DTE emitido (03 CCF) para que el QR del comprobante apunte al vigente.
+     */
+    public function reasignarTrackingPortal(
+        ConfiguracionFiscal $config,
+        string $tracking,
+        string $nuevoCodigoGeneracion,
+        ?string $motivo = null,
+    ): array {
+        $path = '/api/v1/portal/pedidos/'.rawurlencode($tracking).'/reasignar';
+        $url = rtrim((string) config('fiscal.url'), '/').$path;
+        $body = json_encode([
+            'codigo_generacion' => $nuevoCodigoGeneracion,
+            'motivo' => $motivo,
+        ], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+        $timestamp = time();
+        $nonce = (string) Str::uuid();
+        $firma = HmacSigner::sign('POST', $path, $timestamp, $nonce, $body, (string) $config->cliente_secret);
+
+        $respuesta = Http::withHeaders([
+            (string) config('fiscal.hmac.key_header') => (string) $config->cliente_key,
+            (string) config('fiscal.hmac.timestamp_header') => (string) $timestamp,
+            (string) config('fiscal.hmac.nonce_header', 'X-Nonce') => $nonce,
+            (string) config('fiscal.hmac.header') => $firma,
+        ])
+            ->withBody($body, 'application/json')
+            ->timeout((int) config('fiscal.timeout', 15))
+            ->post($url);
+
+        if (! $respuesta->successful()) {
+            throw new FiscalApiException($respuesta->status(), (string) $respuesta->body());
+        }
+
+        return $respuesta->json() ?? [];
+    }
 }
