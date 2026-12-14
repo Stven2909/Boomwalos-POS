@@ -30,7 +30,7 @@ class PdfDocument
 
 class PdfTicketService
 {
-    public function renderToPdf(string $contenido, string $titulo = 'Ticket'): PdfDocument
+    public function renderToPdf(string $contenido, string $titulo = 'Comprobante de pago'): PdfDocument
     {
         $fontDir = storage_path('fonts');
         if (! is_dir($fontDir)) {
@@ -118,7 +118,7 @@ class PdfTicketService
     {
         return match ($job->tipo_trabajo) {
             TipoTrabajoImpresion::CORTE_CAJA => "Corte de caja #{$job->getKey()}",
-            TipoTrabajoImpresion::TICKET => "Ticket #{$job->getKey()}",
+            TipoTrabajoImpresion::TICKET => "Comprobante de pago #{$job->getKey()}",
             default => "Comanda #{$job->getKey()}",
         };
     }

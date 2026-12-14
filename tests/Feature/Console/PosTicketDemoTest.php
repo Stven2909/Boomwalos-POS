@@ -110,7 +110,8 @@ class PosTicketDemoTest extends TestCase
         $contenido = TrabajoImpresion::query()->where('tipo_trabajo', 'TICKET')->value('contenido');
 
         $this->assertStringContainsString('PUPUSERÍA DEMO', $contenido);
-        $this->assertStringContainsString('TICKET DE CLIENTE', $contenido);
+        $this->assertStringContainsString('COMPROBANTE DE PAGO', $contenido);
+        $this->assertStringContainsString('DOCUMENTO NO FISCAL', $contenido);
         $this->assertStringContainsString('PARA LLEVAR · MOSTRADOR', $contenido);
         $this->assertStringContainsString('1 x Pupusa de Queso', $contenido);
         $this->assertStringContainsString('  Masa: Arroz', $contenido);
@@ -125,7 +126,7 @@ class PosTicketDemoTest extends TestCase
         $this->assertStringContainsString('RECIBIDO $20.00', $contenido);
         $this->assertStringContainsString('CAMBIO  $4.85', $contenido);
         $this->assertStringContainsString('ATENDIDO POR: Administrador General', $contenido);
-        $this->assertStringContainsString('SOLICITA TU FACTURA EN EL PORTAL', $contenido);
+        $this->assertStringContainsString('FACTURA ELECTRONICA EN PROCESO', $contenido);
     }
 
     public function test_solo_texto_prints_content_without_creating_jobs(): void
@@ -133,7 +134,7 @@ class PosTicketDemoTest extends TestCase
         $this->artisan('pos:ticket-demo', [
             '--establecimiento' => $this->establishment->getKey(),
             '--solo-texto' => true,
-        ])->assertExitCode(0)->expectsOutputToContain('TICKET DE CLIENTE');
+        ])->assertExitCode(0)->expectsOutputToContain('COMPROBANTE DE PAGO');
 
         $this->assertDatabaseCount('trabajo_impresion', 0);
     }

@@ -414,4 +414,29 @@ class FacturacionAutomaticaConsumidorFinalTest extends TestCase
         $this->assertFalse(app(FiscalOutboxService::class)->hayConexion());
         $this->assertFalse(Cache::get($cacheKey));
     }
+
+    public function test_tipo_dte_01_no_se_promueve_a_03_aunque_receptor_incluya_nrc(): void
+    {
+        Queue::fake();
+
+        $pedido = $this->nuevoPedido();
+        $pago = app(CobroService::class)->charge(
+            $pedido,
+            MetodoPago::EFECTIVO,
+            '5.00',
+            $this->cashier,
+            null,
+            [
+                'tipo_dte' => '01',
+                'receptor' => [
+                    'nombre' => 'Cliente Identificado',
+                    'nit' => '06141203181110',
+                    'nrc' => '1234567',
+                ],
+            ],
+        );
+
+        $venta = VentaFiscalPos::where('pago_id', $pago->getKey())->firstOrFail();
+        $this->assertSame('01', $venta->cola->payload_envio['tipoDte']);
+    }
 }

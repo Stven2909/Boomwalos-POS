@@ -18,20 +18,34 @@ class RenderCustomerTicket
     public function render(Pedido $pedido, Pago $pago, User $actor, array $fiscal = []): string
     {
         $pedido->loadMissing([
-            'establecimiento',
+            'establecimiento.configuracionFiscal',
             'mesa',
             'detalles.producto',
             'detalles.combo',
             'detalles.detallePedidoNotas.notaCocina',
         ]);
 
+        $configFiscal = $pedido->establecimiento?->configuracionFiscal;
+        $enContingencia = ($fiscal['contingencia'] ?? false) === true;
+
         $lineas = [];
 
         $lineas[] = $this->establecimiento($pedido);
-        $lineas[] = 'TICKET DE CLIENTE';
+
+        if (filled($configFiscal?->razon_social)) {
+            $lineas[] = 'Emisor: '.trim((string) $configFiscal->razon_social);
+        }
+
+        if (filled($configFiscal?->nit)) {
+            $lineas[] = 'NIT: '.trim((string) $configFiscal->nit);
+        }
+
+        $lineas[] = 'COMPROBANTE DE PAGO';
+        $lineas[] = 'DOCUMENTO NO FISCAL';
         $lineas[] = $this->destino($pedido);
-        $lineas[] = 'Pedido: ' . ($pedido->codigo_corto ?? $pedido->numero_seguimiento);
-        $lineas[] = 'Fecha: ' . now()->setTimezone('America/El_Salvador')->format('d/m/Y H:i');
+        $lineas[] = 'Pedido: '.($pedido->codigo_corto ?? $pedido->numero_seguimiento);
+        $lineas[] = 'Fecha: '.now()->setTimezone('America/El_Salvador')->format('d/m/Y H:i');
+        $lineas[] = 'Transmisión: '.($enContingencia ? 'Diferida / Contingencia' : 'Previa / Normal');
         $lineas[] = str_repeat('-', 32);
 
         foreach ($pedido->detalles as $detalle) {
@@ -45,14 +59,14 @@ class RenderCustomerTicket
             $masaLinea = data_get($detalle->configuracion_producto, 'masa.nombre');
 
             if (! $detalle->combo_id && $masaLinea) {
-                $lineas[] = '  Masa: ' . $masaLinea;
+                $lineas[] = '  Masa: '.$masaLinea;
             }
 
             foreach ($detalle->seleccion_combo ?? [] as $grupo) {
                 foreach ($grupo['items'] ?? [] as $item) {
                     $cantidadItem = (int) $detalle->cantidad * (int) ($item['cantidad'] ?? 0);
                     $masaItem = data_get($item, 'masa.nombre') ?: $masaLinea;
-                    $sufijoMasa = $masaItem ? ' · ' . $masaItem : '';
+                    $sufijoMasa = $masaItem ? ' · '.$masaItem : '';
                     $lineas[] = "  - {$cantidadItem} {$item['nombre']}{$sufijoMasa}";
                 }
             }
@@ -65,28 +79,28 @@ class RenderCustomerTicket
         }
 
         $lineas[] = str_repeat('-', 32);
-        $lineas[] = 'TOTAL  $' . number_format($pedido->total(), 2);
-        $lineas[] = 'PAGO   ' . $pago->metodo_pago->label();
+        $lineas[] = 'TOTAL  $'.number_format($pedido->total(), 2);
+        $lineas[] = 'PAGO   '.$pago->metodo_pago->label();
 
         if ($pago->metodo_pago === MetodoPago::EFECTIVO) {
-            $lineas[] = 'RECIBIDO $' . number_format((float) $pago->monto_recibido, 2);
-            $lineas[] = 'CAMBIO  $' . number_format((float) $pago->cambio_devuelto, 2);
+            $lineas[] = 'RECIBIDO $'.number_format((float) $pago->monto_recibido, 2);
+            $lineas[] = 'CAMBIO  $'.number_format((float) $pago->cambio_devuelto, 2);
         }
 
         $lineas[] = '';
-        $lineas[] = 'ATENDIDO POR: ' . $actor->nombre;
+        $lineas[] = 'ATENDIDO POR: '.$actor->nombre;
 
-        if (($fiscal['contingencia'] ?? false) === true) {
+        if ($enContingencia) {
             $lineas[] = str_repeat('-', 32);
             $lineas[] = 'COMPROBANTE TRANSITORIO';
             $lineas[] = 'MODELO DE FACTURACIÓN: DIFERIDO';
             $lineas[] = 'TIPO DE TRANSMISIÓN: POR CONTINGENCIA';
 
             if (! empty($fiscal['codigo_generacion'])) {
-                $lineas[] = 'Código de generación: ' . $fiscal['codigo_generacion'];
+                $lineas[] = 'Código de generación: '.$fiscal['codigo_generacion'];
             }
 
-            $lineas[] = 'Fecha y hora de emisión: ' . $this->fechaEmision($fiscal['fecha_emision'] ?? null);
+            $lineas[] = 'Fecha y hora de emisión: '.$this->fechaEmision($fiscal['fecha_emision'] ?? null);
             $lineas[] = 'Este comprobante no sustituye al Documento';
             $lineas[] = 'Tributario Electrónico. Conserve este ticket;';
             $lineas[] = 'el DTE firmado se le entregará al restablecerse';
@@ -98,24 +112,28 @@ class RenderCustomerTicket
             $lineas[] = $footer;
         }
 
-        $portalUrl = env('WEBFACT_URL', env('FRONTEND_URL', 'https://boomwalos.vercel.app'));
+        $portalUrl = (string) config('fiscal.portal_url', 'https://boomwalos.vercel.app');
         $tracking = $pedido->numero_seguimiento ?: ($pedido->codigo_corto ? (string) $pedido->codigo_corto : (string) $pedido->getKey());
-        $urlFactura = rtrim((string) $portalUrl, '/') . '/?tracking=' . urlencode($tracking);
+        $urlFactura = rtrim($portalUrl, '/').'/?tracking='.urlencode($tracking);
+        $correoCliente = trim((string) $pedido->correo_cliente);
 
         $lineas[] = str_repeat('-', 32);
-        $lineas[] = $pago->metodo_pago === MetodoPago::TARJETA
-            ? 'FACTURA ELECTRONICA EN PROCESO'
-            : 'SOLICITA TU FACTURA EN EL PORTAL';
-        $lineas[] = $pago->metodo_pago === MetodoPago::TARJETA
-            ? 'Consulta el estado con este QR:'
-            : 'Escanea el QR si deseas solicitarla:';
-        $lineas[] = rtrim((string) $portalUrl, '/');
-        $lineas[] = 'Tracking: ' . $tracking;
-        $lineas[] = 'QR_URL: ' . $urlFactura;
+        $lineas[] = 'FACTURA ELECTRONICA EN PROCESO';
+
+        if ($correoCliente !== '') {
+            $lineas[] = 'Se enviará a: '.$correoCliente;
+        } else {
+            $lineas[] = 'Factura emitida · Descárgala con este QR';
+        }
+
+        $lineas[] = 'Escanea el QR para consultar y descargar PDF/JSON:';
+        $lineas[] = rtrim($portalUrl, '/');
+        $lineas[] = 'Tracking: '.$tracking;
+        $lineas[] = 'QR_URL: '.$urlFactura;
         $lineas[] = str_repeat('-', 32);
         $lineas[] = '¡GRACIAS POR SU PREFERENCIA!';
 
-        return implode("\n", $lineas) . "\n";
+        return implode("\n", $lineas)."\n";
     }
 
     private function fechaEmision(?string $iso): string
@@ -137,7 +155,7 @@ class RenderCustomerTicket
     private function destino(Pedido $pedido): string
     {
         return $pedido->mesa
-            ? 'MESA ' . $pedido->mesa->numero
+            ? 'MESA '.$pedido->mesa->numero
             : 'PARA LLEVAR · MOSTRADOR';
     }
 }

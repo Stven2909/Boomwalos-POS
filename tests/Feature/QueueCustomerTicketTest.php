@@ -3,21 +3,27 @@
 namespace Tests\Feature;
 
 use App\Application\Printing\QueueCustomerTicket;
+use App\Application\Printing\RenderCustomerTicket;
+use App\Application\Printing\ReprintDte;
 use App\Application\Printing\ReprintTicket;
+use App\Enums\EstadoVentaFiscal;
 use App\Enums\MetodoPago;
 use App\Enums\TipoImpresora;
 use App\Enums\TipoPedido;
 use App\Models\Categoria;
+use App\Models\ConfiguracionFiscal;
 use App\Models\Establecimiento;
 use App\Models\Impresora;
 use App\Models\Pedido;
 use App\Models\Producto;
 use App\Models\SesionCaja;
 use App\Models\User;
+use App\Models\VentaFiscalPos;
 use App\Services\CobroService;
 use App\Services\PedidoService;
 use Database\Seeders\RolesPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
 class QueueCustomerTicketTest extends TestCase
@@ -114,7 +120,9 @@ class QueueCustomerTicketTest extends TestCase
             ->value('contenido');
 
         $this->assertStringContainsString('PUPUSERÍA DEMO', $contenido);
-        $this->assertStringContainsString('TICKET DE CLIENTE', $contenido);
+        $this->assertStringContainsString('COMPROBANTE DE PAGO', $contenido);
+        $this->assertStringContainsString('DOCUMENTO NO FISCAL', $contenido);
+        $this->assertStringContainsString('Transmisión: Previa / Normal', $contenido);
         $this->assertStringContainsString('PARA LLEVAR · MOSTRADOR', $contenido);
         $this->assertStringContainsString('1 x Limonada fresca', $contenido);
         $this->assertStringContainsString('TOTAL  $4.00', $contenido);
@@ -122,16 +130,21 @@ class QueueCustomerTicketTest extends TestCase
         $this->assertStringContainsString('RECIBIDO $10.00', $contenido);
         $this->assertStringContainsString('CAMBIO  $6.00', $contenido);
         $this->assertStringContainsString('Lucía García', $contenido);
-        $this->assertStringContainsString('SOLICITA TU FACTURA EN EL PORTAL', $contenido);
+        $this->assertStringContainsString('FACTURA ELECTRONICA EN PROCESO', $contenido);
+        $this->assertStringContainsString('Factura emitida · Descárgala con este QR', $contenido);
+        $this->assertStringNotContainsString('SOLICITA TU FACTURA EN EL PORTAL', $contenido);
+        $this->assertStringNotContainsString('TICKET DE CLIENTE', $contenido);
     }
 
-    public function test_ticket_copy_depends_on_payment_method(): void
+    public function test_ticket_copy_is_unified_for_cash_and_card_and_delegates_to_single_renderer(): void
     {
         $tarjeta = $this->chargedOrder(MetodoPago::TARJETA);
         $tarjeta->loadMissing(['mesa', 'detalles.producto', 'detalles.combo', 'detalles.detallePedidoNotas.notaCocina']);
 
         $contenidoTarjeta = app(QueueCustomerTicket::class)->renderContent($tarjeta, $tarjeta->pago, $this->cashier);
 
+        $this->assertStringContainsString('COMPROBANTE DE PAGO', $contenidoTarjeta);
+        $this->assertStringContainsString('DOCUMENTO NO FISCAL', $contenidoTarjeta);
         $this->assertStringContainsString('FACTURA ELECTRONICA EN PROCESO', $contenidoTarjeta);
         $this->assertStringNotContainsString('SOLICITA TU FACTURA EN EL PORTAL', $contenidoTarjeta);
 
@@ -139,9 +152,98 @@ class QueueCustomerTicketTest extends TestCase
         $efectivo->loadMissing(['mesa', 'detalles.producto', 'detalles.combo', 'detalles.detallePedidoNotas.notaCocina']);
 
         $contenidoEfectivo = app(QueueCustomerTicket::class)->renderContent($efectivo, $efectivo->pago, $this->cashier);
+        $contenidoDirecto = app(RenderCustomerTicket::class)->render($efectivo, $efectivo->pago, $this->cashier);
 
-        $this->assertStringContainsString('SOLICITA TU FACTURA EN EL PORTAL', $contenidoEfectivo);
-        $this->assertStringNotContainsString('FACTURA ELECTRONICA EN PROCESO', $contenidoEfectivo);
+        $this->assertSame($contenidoDirecto, $contenidoEfectivo);
+        $this->assertStringContainsString('FACTURA ELECTRONICA EN PROCESO', $contenidoEfectivo);
+        $this->assertStringNotContainsString('SOLICITA TU FACTURA EN EL PORTAL', $contenidoEfectivo);
+    }
+
+    public function test_comprobante_incluye_emisor_nit_config_portal_url_y_correo_solo_si_el_cliente_lo_dio(): void
+    {
+        config(['fiscal.portal_url' => 'https://portal-test.boomwalos.example']);
+
+        ConfiguracionFiscal::create([
+            'establecimiento_id' => $this->establishment->getKey(),
+            'razon_social' => 'INVERSIONES TICAS S. A. DE C. V.',
+            'nit' => '06141601141064',
+            'fiscal_habilitada' => false,
+            'intentos_maximos' => 3,
+        ]);
+
+        $service = app(PedidoService::class);
+        $pedidoConCorreo = $service->startOrder(TipoPedido::PARA_LLEVAR, $this->cashier);
+        $service->addProduct($pedidoConCorreo, $this->product, $this->cashier);
+        app(CobroService::class)->charge(
+            $pedidoConCorreo,
+            MetodoPago::EFECTIVO,
+            '10.00',
+            $this->cashier,
+            null,
+            ['correo_cliente' => 'cliente@example.com'],
+        );
+
+        $contenido = $pedidoConCorreo->trabajosImpresion()
+            ->where('tipo_trabajo', 'TICKET')
+            ->value('contenido');
+
+        $this->assertStringContainsString('Emisor: INVERSIONES TICAS S. A. DE C. V.', $contenido);
+        $this->assertStringContainsString('NIT: 06141601141064', $contenido);
+        $this->assertStringContainsString('Transmisión: Previa / Normal', $contenido);
+        $this->assertStringContainsString('Se enviará a: cliente@example.com', $contenido);
+        $this->assertStringContainsString('https://portal-test.boomwalos.example', $contenido);
+        $this->assertStringNotContainsString('Número de control', $contenido);
+    }
+
+    public function test_reprint_dte_encola_representacion_grafica_solo_para_dte_sellado(): void
+    {
+        ConfiguracionFiscal::create([
+            'establecimiento_id' => $this->establishment->getKey(),
+            'razon_social' => 'INVERSIONES TICAS S. A. DE C. V.',
+            'nit' => '06141601141064',
+            'ambiente' => '01',
+            'fiscal_habilitada' => false,
+            'intentos_maximos' => 3,
+        ]);
+
+        $pedido = $this->chargedOrder(MetodoPago::EFECTIVO, '10.00');
+
+        $ventaPendiente = VentaFiscalPos::create([
+            'establecimiento_id' => $this->establishment->getKey(),
+            'pedido_id' => $pedido->getKey(),
+            'pago_id' => $pedido->pago->getKey(),
+            'referencia' => $pedido->numero_seguimiento,
+            'monto_total' => '4.00',
+            'metodo_pago' => 'EFECTIVO',
+            'estado' => EstadoVentaFiscal::NO->value,
+        ]);
+
+        try {
+            app(ReprintDte::class)->handle($ventaPendiente, $this->cashier);
+            $this->fail('No debió permitir reimprimir un DTE sin sellar.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('venta', $e->errors());
+        }
+
+        $ventaPendiente->update([
+            'estado' => EstadoVentaFiscal::SINCRONIZADO->value,
+            'codigo_generacion' => '11111111-2222-3333-4444-555555555555',
+            'numero_control' => 'DTE-01-M001P001-000000000000010',
+            'sello_recepcion' => '2026SELLO0000000000000000000000000000010',
+            'fecha_emision' => now(),
+        ]);
+
+        $result = app(ReprintDte::class)->handle($ventaPendiente->fresh(), $this->cashier, 'Cliente sin celular');
+
+        $this->assertNotNull($result->trabajo);
+        $this->assertTrue((bool) $result->trabajo->es_reimpresion);
+        $this->assertSame('Cliente sin celular', $result->trabajo->motivo_reimpresion);
+        $this->assertStringContainsString('REPRESENTACIÓN GRÁFICA DTE', (string) $result->trabajo->contenido);
+        $this->assertStringContainsString('INVERSIONES TICAS S. A. DE C. V.', (string) $result->trabajo->contenido);
+        $this->assertStringContainsString('NIT: 06141601141064', (string) $result->trabajo->contenido);
+        $this->assertStringContainsString('DTE-01-M001P001-000000000000010', (string) $result->trabajo->contenido);
+        $this->assertStringContainsString('2026SELLO0000000000000000000000000000010', (string) $result->trabajo->contenido);
+        $this->assertStringContainsString('admin.factura.gob.sv/consultaPublica', (string) $result->trabajo->contenido);
     }
 
     public function test_charge_without_printers_creates_error_jobs(): void

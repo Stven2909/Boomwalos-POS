@@ -44,7 +44,7 @@ class FiscalOutboxService
         $establecimiento = $config->establecimiento;
         $clave = $this->claveReintento($establecimiento, $pedido, $pago);
         $receptor = $this->resolverReceptor($pedido, $receptorExplicito);
-        $tipoDte = ($tipoDteSolicitado === '03' || ! empty($receptor['nrc'])) ? '03' : '01';
+        $tipoDte = $tipoDteSolicitado === '03' ? '03' : '01';
 
         $contingencia = (bool) ($identidad['contingencia'] ?? false);
         $fechaEmision = $identidad['fecha_emision'] ?? now()->toIso8601String();

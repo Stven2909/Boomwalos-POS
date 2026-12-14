@@ -3,6 +3,8 @@
 namespace App\Filament\Resources\VentaFiscalPos;
 
 use App\Application\Fiscal\FiscalOutboxService;
+use App\Application\Printing\QueueTicketResult;
+use App\Application\Printing\ReprintDte;
 use App\Enums\EstadoVentaFiscal;
 use App\Enums\TipoDocumento;
 use App\Filament\Resources\VentaFiscalPos\Pages\ManageVentasFiscales;
@@ -15,7 +17,6 @@ use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Grid;
-use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
@@ -89,6 +90,38 @@ class VentaFiscalPosResource extends Resource
                         Notification::make()
                             ->title('Envío reencolado')
                             ->body('La venta volverá a intentar sincronizarse.')
+                            ->success()
+                            ->send();
+                    }),
+                Action::make('reimprimir_dte')
+                    ->label('Reimprimir DTE')
+                    ->icon(Heroicon::OutlinedPrinter)
+                    ->color('gray')
+                    ->requiresConfirmation()
+                    ->visible(fn (VentaFiscalPos $record): bool => $record->estado === EstadoVentaFiscal::SINCRONIZADO && filled($record->codigo_generacion) && filled($record->sello_recepcion))
+                    ->authorize(fn (): bool => auth()->user()?->can('ver_ventas_fiscales') ?? false)
+                    ->action(function (Action $action): void {
+                        $venta = $action->getRecord();
+
+                        if (! $venta instanceof VentaFiscalPos) {
+                            return;
+                        }
+
+                        $result = app(ReprintDte::class)->handle($venta, auth()->user());
+
+                        if ($result->status === QueueTicketResult::NO_PRINTER) {
+                            Notification::make()
+                                ->title('Sin impresora de ticket')
+                                ->body('No hay una impresora de ticket activa configurada para este establecimiento.')
+                                ->warning()
+                                ->send();
+
+                            return;
+                        }
+
+                        Notification::make()
+                            ->title('DTE encolado para impresión')
+                            ->body('Se envió la Representación Gráfica del DTE sellado a la impresora de caja.')
                             ->success()
                             ->send();
                     }),
