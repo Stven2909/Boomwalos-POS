@@ -143,7 +143,7 @@ class ImpresoraResource extends Resource
                     ->label('Área')
                     ->badge()
                     ->placeholder('Default')
-                    ->formatStateUsing(fn ($state): string => $state instanceof AreaPreparacion ? $state->label() : 'Default'),
+                    ->formatStateUsing(fn ($state): string => $state instanceof AreaPreparacion ? $state->label() : 'General'),
                 TextColumn::make('conexion')
                     ->label('Conexión')
                     ->badge()
@@ -244,8 +244,8 @@ class ImpresoraResource extends Resource
                                 ->send();
                         }
                     }),
-                EditAction::make(),
-                DeleteAction::make(),
+                EditAction::make()->label('Editar'),
+                DeleteAction::make()->label('Eliminar'),
             ])
             ->bulkActions([
                 //

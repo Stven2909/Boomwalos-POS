@@ -3,8 +3,8 @@
 namespace App\Filament\Resources\Impresoras\Pages;
 
 use App\Filament\Resources\Impresoras\ImpresoraResource;
-use Filament\Resources\Pages\ListRecords;
 use Filament\Actions;
+use Filament\Resources\Pages\ListRecords;
 
 class ListImpresoras extends ListRecords
 {
@@ -13,7 +13,7 @@ class ListImpresoras extends ListRecords
     protected function getHeaderActions(): array
     {
         return [
-            Actions\CreateAction::make(),
+            Actions\CreateAction::make()->label('Nueva impresora'),
         ];
     }
 }
