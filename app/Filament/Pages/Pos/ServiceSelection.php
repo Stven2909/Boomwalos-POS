@@ -9,8 +9,10 @@ use App\Enums\OrigenPedido;
 use App\Enums\TipoPedido;
 use App\Filament\Pages\Cash\CloseSession;
 use App\Filament\Pages\Cash\OpenSession;
+use App\Models\GastoCaja;
 use App\Models\Pago;
 use App\Models\Pedido;
+use App\Services\CierreCajaService;
 use App\Services\ConfiguracionService;
 use App\Services\PedidoService;
 use App\Services\PoliticaFlujosPos;
@@ -26,6 +28,16 @@ class ServiceSelection extends PosPage
     protected string $view = 'filament.admin.pages.pos.service-selection';
 
     public ?string $feedback = null;
+
+    public bool $expenseModalOpen = false;
+
+    public string $gastoConcepto = '';
+
+    public string $gastoMonto = '';
+
+    public string $gastoObservacion = '';
+
+    public ?string $gastoError = null;
 
     public function mount(): void
     {
@@ -89,6 +101,85 @@ class ServiceSelection extends PosPage
         }
 
         $this->redirect(OpenSession::getUrl());
+    }
+
+    public function openExpenseModal(): void
+    {
+        if (! $this->activeCashSession()) {
+            $this->feedback = 'Abre la caja primero para poder reportar gastos.';
+
+            return;
+        }
+
+        $this->gastoConcepto = '';
+        $this->gastoMonto = '';
+        $this->gastoObservacion = '';
+        $this->gastoError = null;
+        $this->expenseModalOpen = true;
+    }
+
+    public function closeExpenseModal(): void
+    {
+        $this->expenseModalOpen = false;
+        $this->gastoError = null;
+    }
+
+    public function saveShiftExpense(): void
+    {
+        $session = $this->activeCashSession();
+        if (! $session) {
+            $this->closeExpenseModal();
+            $this->feedback = 'No hay un turno abierto para registrar gastos.';
+
+            return;
+        }
+
+        try {
+            $gasto = app(CierreCajaService::class)->registrarGastoEnTurno(
+                $session,
+                $this->gastoConcepto,
+                $this->gastoMonto,
+                auth()->user(),
+                $this->gastoObservacion !== '' ? $this->gastoObservacion : null,
+            );
+
+            $this->closeExpenseModal();
+            $this->feedback = 'Gasto reportado: '.$gasto->concepto.' (-'.$this->simboloMoneda.number_format((float) $gasto->monto, 2).'). Se descontará al cierre de caja.';
+        } catch (ValidationException $exception) {
+            $this->gastoError = collect($exception->errors())->flatten()->first() ?? 'No se pudo registrar el gasto.';
+        } catch (\Throwable $exception) {
+            $this->gastoError = $exception->getMessage();
+        }
+    }
+
+    /**
+     * @return array<int, array{id: int, concepto: string, monto: float, hora: string, usuario: string}>
+     */
+    public function getTurnoExpensesProperty(): array
+    {
+        $session = $this->activeCashSession();
+        if (! $session) {
+            return [];
+        }
+
+        return GastoCaja::query()
+            ->where('sesion_caja_id', $session->getKey())
+            ->with('usuario')
+            ->latest('id')
+            ->get()
+            ->map(fn (GastoCaja $g): array => [
+                'id' => $g->getKey(),
+                'concepto' => $g->concepto,
+                'monto' => (float) $g->monto,
+                'hora' => $g->created_at?->setTimezone('America/El_Salvador')->format('H:i') ?? '',
+                'usuario' => $g->usuario?->nombre ?? '',
+            ])
+            ->all();
+    }
+
+    public function getTurnoExpensesTotalProperty(): float
+    {
+        return round(array_sum(array_column($this->turnoExpenses, 'monto')), 2);
     }
 
     public function getPendingCountProperty(): int

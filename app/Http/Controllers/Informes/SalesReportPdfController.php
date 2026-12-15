@@ -6,6 +6,7 @@ use App\Contracts\EstablishmentContextInterface;
 use App\Http\Controllers\Controller;
 use App\Models\ConfiguracionFiscal;
 use App\Models\Establecimiento;
+use App\Models\SesionCaja;
 use App\Services\ReportesService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
@@ -25,34 +26,72 @@ class SalesReportPdfController extends Controller
     {
         $user = $request->user();
 
-        abort_unless($user !== null && $user->can('ver_reportes'), 403, 'No tienes permisos para descargar comprobantes de informes.');
+        abort_unless(
+            $user !== null && ($user->can('ver_reportes') || $user->can('cerrar_caja')),
+            403,
+            'No tienes permisos para descargar comprobantes de informes.',
+        );
 
         $validated = $request->validate([
-            'fecha_inicio' => ['required', 'date'],
-            'fecha_fin' => ['required', 'date', 'after_or_equal:fecha_inicio'],
+            'sesion_caja_id' => ['nullable', 'integer'],
+            'fecha_inicio' => ['required_without:sesion_caja_id', 'nullable', 'date'],
+            'fecha_fin' => ['required_without:sesion_caja_id', 'nullable', 'date', 'after_or_equal:fecha_inicio'],
             'establecimiento_id' => ['nullable', 'integer'],
         ]);
 
-        $desde = Carbon::parse($validated['fecha_inicio'])->startOfDay();
-        $hasta = Carbon::parse($validated['fecha_fin'])->endOfDay();
-        $establecimientoId = isset($validated['establecimiento_id']) && $validated['establecimiento_id'] !== ''
-            ? (int) $validated['establecimiento_id']
-            : null;
+        if (! empty($validated['sesion_caja_id'])) {
+            $sesion = SesionCaja::query()
+                ->with(['establecimiento', 'usuarioApertura', 'usuarioCierre', 'gastos.usuario'])
+                ->findOrFail((int) $validated['sesion_caja_id']);
 
-        if ($establecimientoId !== null && ! $this->establishmentContext->canAccess($establecimientoId)) {
-            abort(403, 'No tienes acceso a este establecimiento.');
+            if (! $this->establishmentContext->canAccess((int) $sesion->establecimiento_id)) {
+                abort(403, 'No tienes acceso a este establecimiento.');
+            }
+
+            $porSesion = $this->reportesService->resumenFinancieroPorSesion($sesion);
+            $desde = ($sesion->fecha_apertura ?? now())->copy();
+            $hasta = ($sesion->fecha_cierre ?? now())->copy();
+            $financiero = $porSesion['financiero'];
+            $metodosPago = $porSesion['metodos_pago'];
+            $topProductos = $porSesion['top_productos'];
+            $sesiones = collect([$sesion]);
+            $establecimiento = $sesion->establecimiento;
+            $configEstId = (int) $sesion->establecimiento_id;
+            $filename = sprintf('comprobante-turno-%d-%s.pdf', $sesion->getKey(), $desde->format('Ymd'));
+        } else {
+            $desde = Carbon::parse($validated['fecha_inicio'])->startOfDay();
+            $hasta = Carbon::parse($validated['fecha_fin'])->endOfDay();
+
+            // Si es cajero (sin ver_reportes), solo puede descargar el comprobante diario (un solo día).
+            if (! $user->can('ver_reportes')) {
+                abort_unless(
+                    $desde->isSameDay($hasta),
+                    403,
+                    'Solo puedes descargar el comprobante PDF de la venta diaria.',
+                );
+            }
+
+            $establecimientoId = isset($validated['establecimiento_id']) && $validated['establecimiento_id'] !== ''
+                ? (int) $validated['establecimiento_id']
+                : null;
+
+            if ($establecimientoId !== null && ! $this->establishmentContext->canAccess($establecimientoId)) {
+                abort(403, 'No tienes acceso a este establecimiento.');
+            }
+
+            $financiero = $this->reportesService->resumenFinanciero($desde, $hasta, $establecimientoId);
+            $metodosPago = $this->reportesService->ventasPorMetodoPago($desde, $hasta, $establecimientoId)->toArray();
+            $topProductos = $this->reportesService->topProductos($desde, $hasta, $establecimientoId, 15)->toArray();
+            $sesiones = $this->reportesService->sesionesCerradas($desde, $hasta, $establecimientoId);
+
+            $establecimiento = $establecimientoId !== null
+                ? Establecimiento::query()->find($establecimientoId)
+                : null;
+
+            $configEstId = $establecimientoId ?? $user->establecimiento_id;
+            $filename = sprintf('comprobante-ventas-%s-%s.pdf', $desde->format('Ymd'), $hasta->format('Ymd'));
         }
 
-        $financiero = $this->reportesService->resumenFinanciero($desde, $hasta, $establecimientoId);
-        $metodosPago = $this->reportesService->ventasPorMetodoPago($desde, $hasta, $establecimientoId)->toArray();
-        $topProductos = $this->reportesService->topProductos($desde, $hasta, $establecimientoId, 15)->toArray();
-        $sesiones = $this->reportesService->sesionesCerradas($desde, $hasta, $establecimientoId);
-
-        $establecimiento = $establecimientoId !== null
-            ? Establecimiento::query()->find($establecimientoId)
-            : null;
-
-        $configEstId = $establecimientoId ?? $user->establecimiento_id;
         $configFiscal = ConfiguracionFiscal::query()
             ->when($configEstId !== null, fn ($q) => $q->where('establecimiento_id', $configEstId))
             ->first()
@@ -72,7 +111,6 @@ class SalesReportPdfController extends Controller
         ])->render();
 
         $pdfBinary = $this->renderPdf($html);
-        $filename = sprintf('comprobante-ventas-%s-%s.pdf', $desde->format('Ymd'), $hasta->format('Ymd'));
 
         return response($pdfBinary, 200, [
             'Content-Type' => 'application/pdf',

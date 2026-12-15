@@ -254,9 +254,13 @@
                 </div>
 
                 <div class="bw-pos-discount-trigger-row">
+                    <button type="button" wire:click="printPreCuenta" wire:loading.attr="disabled" class="bw-pos-email-btn">
+                        <x-heroicon-o-document-text class="h-4 w-4" aria-hidden="true" />
+                        <span>Pre-cuenta</span>
+                    </button>
                     <button type="button" wire:click="abrirModalDescuento" class="bw-pos-email-btn">
                         <x-heroicon-o-tag class="h-4 w-4" aria-hidden="true" />
-                        <span>{{ $this->descuentoMonto > 0 ? 'Editar descuento' : 'Aplicar descuento' }}</span>
+                        <span>{{ $this->descuentoMonto > 0 ? 'Editar descuento' : 'Descuento (Admin)' }}</span>
                     </button>
                     @if ($this->descuentoMonto > 0)
                         <button type="button" wire:click="quitarDescuento" class="bw-pos-email-btn is-clear">
@@ -264,6 +268,10 @@
                         </button>
                     @endif
                 </div>
+
+                @if ($preCuentaFeedback)
+                    <div class="bw-pos-feedback is-success" role="status">{{ $preCuentaFeedback }}</div>
+                @endif
 
                 @if ($feedback)
                     <div class="bw-pos-feedback is-error" role="alert">{{ $feedback }}</div>
@@ -607,8 +615,27 @@
                         @endforeach
                     </div>
 
+                    @if (! $this->canApplyDiscountDirectly)
+                        <div class="bw-pos-admin-pin-box">
+                            <p class="bw-pos-admin-pin-title">Autorización de administrador (obligatoria)</p>
+                            <div class="bw-pos-ccf-form-grid" style="margin-top: 6px;">
+                                <label class="bw-pos-ccf-field">
+                                    <span>Usuario / código admin *</span>
+                                    <input type="text" wire:model="descuentoAdminUser" placeholder="Ej: admin" class="bw-pos-compact-input" autocomplete="off">
+                                </label>
+                                <label class="bw-pos-ccf-field">
+                                    <span>PIN / contraseña admin *</span>
+                                    <input type="password" wire:model="descuentoAdminPin" placeholder="••••" class="bw-pos-compact-input" autocomplete="new-password">
+                                </label>
+                            </div>
+                        </div>
+                    @endif
+
                     <footer class="bw-pos-numpad-dialog-footer bw-pos-customer-footer">
                         <button type="button" wire:click="cerrarModalDescuento" class="bw-pos-secondary-button">Cancelar</button>
+                        @if ($this->descuentoMonto > 0)
+                            <button type="button" wire:click="quitarDescuento" class="bw-pos-email-btn is-clear">Quitar descuento</button>
+                        @endif
                         <button type="button" wire:click="aplicarDescuento" class="bw-pos-primary-button">
                             <x-heroicon-o-check class="h-5 w-5" />
                             <span>Aplicar descuento</span>

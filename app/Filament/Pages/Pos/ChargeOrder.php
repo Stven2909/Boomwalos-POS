@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages\Pos;
 
+use App\Application\Printing\QueuePreCuentaTicket;
 use App\Application\Printing\QueueTicketResult;
 use App\Enums\EstadoComercialPedido;
 use App\Enums\EstadoLineaPedido;
@@ -10,6 +11,7 @@ use App\Enums\OrigenPedido;
 use App\Enums\TipoPedido;
 use App\Models\ContribuyenteFrecuente;
 use App\Models\Pedido;
+use App\Services\AdminAuthorizationService;
 use App\Services\CobroService;
 use App\Services\ConfiguracionService;
 use App\Services\Orders\OrderLinePresenter;
@@ -62,7 +64,13 @@ class ChargeOrder extends PosPage
 
     public string $descuentoMotivo = '';
 
+    public string $descuentoAdminUser = '';
+
+    public string $descuentoAdminPin = '';
+
     public ?string $descuentoModalError = null;
+
+    public ?string $preCuentaFeedback = null;
 
     public ?string $feedback = null;
 
@@ -172,6 +180,32 @@ class ChargeOrder extends PosPage
         $this->ccfModalError = null;
     }
 
+    public function getCanApplyDiscountDirectlyProperty(): bool
+    {
+        return auth()->user()?->can('aplicar_descuento') ?? false;
+    }
+
+    public function printPreCuenta(): void
+    {
+        try {
+            $result = app(QueuePreCuentaTicket::class)->handle($this->pedido, auth()->user());
+
+            if ($result->status === QueueTicketResult::NO_PRINTER) {
+                $this->feedback = 'No hay una impresora de tickets activa configurada para imprimir la pre-cuenta.';
+                $this->preCuentaFeedback = null;
+
+                return;
+            }
+
+            $this->feedback = null;
+            $this->preCuentaFeedback = 'Pre-cuenta enviada a impresión (trabajo #'.$result->trabajo?->getKey().').';
+        } catch (ValidationException $exception) {
+            $this->feedback = collect($exception->errors())->flatten()->first() ?? 'No se pudo imprimir la pre-cuenta.';
+        } catch (\Throwable $exception) {
+            $this->feedback = $exception->getMessage();
+        }
+    }
+
     public function abrirModalDescuento(): void
     {
         $this->descuentoTipo = (string) ($this->pedido->descuento_tipo ?: 'PORCENTAJE');
@@ -179,6 +213,8 @@ class ChargeOrder extends PosPage
             ? rtrim(rtrim(number_format((float) $this->pedido->descuento_valor, 2, '.', ''), '0'), '.')
             : '';
         $this->descuentoMotivo = (string) ($this->pedido->descuento_motivo ?? '');
+        $this->descuentoAdminUser = '';
+        $this->descuentoAdminPin = '';
         $this->descuentoModalError = null;
         $this->descuentoModalOpen = true;
     }
@@ -186,6 +222,8 @@ class ChargeOrder extends PosPage
     public function cerrarModalDescuento(): void
     {
         $this->descuentoModalOpen = false;
+        $this->descuentoAdminUser = '';
+        $this->descuentoAdminPin = '';
         $this->descuentoModalError = null;
     }
 
@@ -211,19 +249,27 @@ class ChargeOrder extends PosPage
         }
 
         try {
+            $autorizador = app(AdminAuthorizationService::class)->resolveAuthorizer(
+                auth()->user(),
+                'aplicar_descuento',
+                $this->descuentoAdminUser,
+                $this->descuentoAdminPin,
+                $this->pedido->establecimiento_id,
+            );
+
             $this->pedido = app(PedidoService::class)->applyDiscount(
                 $this->pedido,
                 $this->descuentoTipo,
                 (float) $this->descuentoValor,
                 $this->descuentoMotivo,
                 auth()->user(),
+                $autorizador,
             );
             $this->refreshPedido();
             if ($this->metodoPago === MetodoPago::TARJETA->value) {
                 $this->montoRecibido = number_format($this->total, 2, '.', '');
             }
-            $this->descuentoModalOpen = false;
-            $this->descuentoModalError = null;
+            $this->cerrarModalDescuento();
             $this->feedback = null;
         } catch (ValidationException $exception) {
             $this->descuentoModalError = collect($exception->errors())->flatten()->first() ?? 'No se pudo aplicar el descuento.';
@@ -234,17 +280,42 @@ class ChargeOrder extends PosPage
 
     public function quitarDescuento(): void
     {
+        if (! $this->canApplyDiscountDirectly && ! $this->descuentoModalOpen) {
+            $this->abrirModalDescuento();
+            $this->descuentoModalError = 'Para quitar el descuento ingresa el usuario y PIN de un administrador y pulsa "Quitar descuento".';
+
+            return;
+        }
+
         try {
-            $this->pedido = app(PedidoService::class)->clearDiscount($this->pedido, auth()->user());
+            $autorizador = app(AdminAuthorizationService::class)->resolveAuthorizer(
+                auth()->user(),
+                'aplicar_descuento',
+                $this->descuentoAdminUser,
+                $this->descuentoAdminPin,
+                $this->pedido->establecimiento_id,
+            );
+
+            $this->pedido = app(PedidoService::class)->clearDiscount($this->pedido, auth()->user(), $autorizador);
             $this->refreshPedido();
             if ($this->metodoPago === MetodoPago::TARJETA->value) {
                 $this->montoRecibido = number_format($this->total, 2, '.', '');
             }
-            $this->descuentoModalOpen = false;
-            $this->descuentoModalError = null;
+            $this->cerrarModalDescuento();
             $this->feedback = null;
+        } catch (ValidationException $exception) {
+            $message = collect($exception->errors())->flatten()->first() ?? 'No se pudo quitar el descuento.';
+            if ($this->descuentoModalOpen) {
+                $this->descuentoModalError = $message;
+            } else {
+                $this->feedback = $message;
+            }
         } catch (\Throwable $exception) {
-            $this->feedback = $exception->getMessage();
+            if ($this->descuentoModalOpen) {
+                $this->descuentoModalError = $exception->getMessage();
+            } else {
+                $this->feedback = $exception->getMessage();
+            }
         }
     }
 

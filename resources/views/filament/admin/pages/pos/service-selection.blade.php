@@ -40,6 +40,18 @@
                     <span>Ventas del día</span>
                     <strong>{{ $this->simboloMoneda }}{{ number_format((float) $this->daySales, 2, '.', ',') }}</strong>
                 </div>
+                @if ($this->cashState)
+                    <button type="button" wire:click="openExpenseModal" class="bw-pos-sales-stat bw-pos-sales-stat-action">
+                        <span>Reportar gasto</span>
+                        <strong>
+                            @if ($this->turnoExpensesTotal > 0)
+                                -{{ $this->simboloMoneda }}{{ number_format($this->turnoExpensesTotal, 2, '.', ',') }}
+                            @else
+                                + Agregar
+                            @endif
+                        </strong>
+                    </button>
+                @endif
             </section>
 
             <section
@@ -115,5 +127,89 @@
             @endif
 
         </main>
+
+        @if ($expenseModalOpen)
+            <div class="bw-pos-combo-modal" role="dialog" aria-modal="true" aria-labelledby="shift-expense-title">
+                <button type="button" class="bw-pos-combo-backdrop" wire:click="closeExpenseModal" aria-label="Cerrar"></button>
+                <section class="bw-pos-numpad-dialog bw-pos-customer-dialog">
+                    <header class="bw-pos-numpad-dialog-header">
+                        <div>
+                            <span class="bw-pos-step-label">CAJA · SALIDA DE EFECTIVO</span>
+                            <h2 id="shift-expense-title">Reportar gasto del turno</h2>
+                            <p>Queda registrado en el turno actual y se restará automáticamente del efectivo esperado al cerrar caja.</p>
+                        </div>
+                        <button type="button" wire:click="closeExpenseModal" class="bw-pos-dialog-close" aria-label="Cerrar">
+                            <x-heroicon-o-x-mark class="h-6 w-6" />
+                        </button>
+                    </header>
+
+                    @if ($gastoError)
+                        <div class="bw-pos-feedback is-error" role="alert">{{ $gastoError }}</div>
+                    @endif
+
+                    <div class="bw-pos-ccf-form-grid">
+                        <label class="bw-pos-ccf-field">
+                            <span>Concepto *</span>
+                            <input
+                                type="text"
+                                wire:model="gastoConcepto"
+                                maxlength="150"
+                                placeholder="Ej: Hielo, gas, bolsas, tortillas"
+                                class="bw-pos-compact-input"
+                                autocomplete="off"
+                            >
+                        </label>
+                        <label class="bw-pos-ccf-field">
+                            <span>Monto ({{ $this->simboloMoneda }}) *</span>
+                            <input
+                                type="number"
+                                step="0.01"
+                                min="0.01"
+                                wire:model="gastoMonto"
+                                placeholder="0.00"
+                                class="bw-pos-compact-input"
+                                autocomplete="off"
+                            >
+                        </label>
+                        <label class="bw-pos-ccf-field is-span-2">
+                            <span>Observación (opcional)</span>
+                            <input
+                                type="text"
+                                wire:model="gastoObservacion"
+                                maxlength="250"
+                                placeholder="Detalle o número de recibo"
+                                class="bw-pos-compact-input"
+                                autocomplete="off"
+                            >
+                        </label>
+                    </div>
+
+                    @if ($this->turnoExpenses !== [])
+                        <div class="bw-cash-expenses-box" style="margin-top: 12px;">
+                            <div class="bw-cash-expenses-head">
+                                <h3>Gastos ya reportados en este turno</h3>
+                                <span class="bw-cash-expenses-total">-{{ $this->simboloMoneda }}{{ number_format($this->turnoExpensesTotal, 2, '.', ',') }}</span>
+                            </div>
+                            <ul class="bw-cash-expenses-list">
+                                @foreach ($this->turnoExpenses as $item)
+                                    <li wire:key="turno-gasto-{{ $item['id'] }}" class="bw-cash-expense-item">
+                                        <span>{{ $item['concepto'] }} <small>({{ $item['hora'] }} · {{ $item['usuario'] }})</small></span>
+                                        <strong>-{{ $this->simboloMoneda }}{{ number_format($item['monto'], 2, '.', ',') }}</strong>
+                                    </li>
+                                @endforeach
+                            </ul>
+                        </div>
+                    @endif
+
+                    <footer class="bw-pos-numpad-dialog-footer bw-pos-customer-footer">
+                        <button type="button" wire:click="closeExpenseModal" class="bw-pos-secondary-button">Cancelar</button>
+                        <button type="button" wire:click="saveShiftExpense" class="bw-pos-primary-button">
+                            <x-heroicon-o-check class="h-5 w-5" />
+                            <span>Registrar gasto</span>
+                        </button>
+                    </footer>
+                </section>
+            </div>
+        @endif
     </div>
 </x-filament-panels::page>

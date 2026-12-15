@@ -816,25 +816,32 @@ class PedidoService
         });
     }
 
-    public function cancelSentLine(DetallePedido $detalle, User $actor, string $motivo = 'Anulación desde Punto de Venta'): ?TrabajoImpresion
-    {
-        return $this->adjustSentLine($detalle, (int) $detalle->cantidad, $actor, $motivo);
+    public function cancelSentLine(
+        DetallePedido $detalle,
+        User $actor,
+        string $motivo = 'Anulación desde Punto de Venta',
+        ?User $autorizador = null,
+    ): ?TrabajoImpresion {
+        return $this->adjustSentLine($detalle, (int) $detalle->cantidad, $actor, $motivo, $autorizador);
     }
 
     /**
      * Permite reducir unidades (-1) o anular por completo una línea ya enviada a
-     * comanda mientras el pedido sigue ABIERTO. Al pasar a cobro (PENDIENTE_COBRO)
-     * o cerrarse, se bloquea cualquier edición/eliminación. Emite un aviso de
-     * anulación a la impresora del área correspondiente (cocina/bar/pupusas).
+     * comanda mientras el pedido sigue ABIERTO. Solo puede autorizarlo un
+     * administrador (por sesión directa o PIN de administrador). Al pasar a cobro
+     * (PENDIENTE_COBRO) o cerrarse, se bloquea cualquier edición/eliminación.
      */
     public function adjustSentLine(
         DetallePedido $detalle,
         int $cantidadQuitar,
         User $actor,
         string $motivo,
+        ?User $autorizador = null,
     ): ?TrabajoImpresion {
-        if (! $actor->can('crear_pedido') && ! $actor->can('cancelar_pedido')) {
-            throw new AuthorizationException('No tienes permiso para modificar productos enviados a cocina.');
+        $aprobador = $autorizador ?? $actor;
+
+        if (! $aprobador->can('cancelar_pedido')) {
+            throw new AuthorizationException('Solo un administrador puede modificar o eliminar productos ya enviados a cocina.');
         }
 
         $motivoLimpio = trim($motivo);
@@ -850,7 +857,7 @@ class PedidoService
             ]);
         }
 
-        $job = DB::transaction(function () use ($detalle, $cantidadQuitar, $actor, $motivoLimpio): TrabajoImpresion {
+        $job = DB::transaction(function () use ($detalle, $cantidadQuitar, $actor, $aprobador, $motivoLimpio): TrabajoImpresion {
             $detalle = DetallePedido::query()
                 ->with(['producto.categoria.parent', 'combo'])
                 ->lockForUpdate()
@@ -879,7 +886,7 @@ class PedidoService
             if ($restante <= 0) {
                 $detalle->update([
                     'estado_linea' => EstadoLineaPedido::CANCELADA,
-                    'cancelada_por_id' => $actor->getKey(),
+                    'cancelada_por_id' => $aprobador->getKey(),
                     'cancelada_at' => now(),
                     'motivo_cancelacion' => $motivoLimpio,
                 ]);
@@ -894,7 +901,7 @@ class PedidoService
                 $detalle,
                 $anulada,
                 $motivoLimpio,
-                $actor,
+                $aprobador,
             );
 
             $this->audit($pedido, $actor, $restante <= 0 ? 'detalle_pedido_anulado' : 'detalle_pedido_reducido', [
@@ -904,6 +911,8 @@ class PedidoService
                 'cantidad_restante' => $restante,
                 'motivo' => $motivoLimpio,
                 'trabajo_anulacion_id' => $job->getKey(),
+                'autorizado_por_id' => $aprobador->getKey(),
+                'autorizado_por_nombre' => $aprobador->nombre,
             ]);
 
             return $job;
@@ -917,8 +926,96 @@ class PedidoService
     }
 
     /**
+     * Modifica el precio unitario de una línea específica dentro de un pedido sin cobrar.
+     * Solo un administrador puede autorizarlo (sesión directa o PIN de administrador).
+     * No modifica el precio base del catálogo de productos.
+     */
+    public function overrideLinePrice(
+        DetallePedido $detalle,
+        float $nuevoPrecio,
+        User $actor,
+        string $motivo,
+        ?User $autorizador = null,
+    ): DetallePedido {
+        $aprobador = $autorizador ?? $actor;
+
+        if (! $aprobador->can('cambiar_precio_pedido')) {
+            throw new AuthorizationException('Solo un administrador puede cambiar el precio de un producto en el pedido.');
+        }
+
+        $motivoLimpio = trim($motivo);
+        if (mb_strlen($motivoLimpio) < 3) {
+            throw ValidationException::withMessages([
+                'motivo' => 'Ingresa el motivo del cambio de precio (mínimo 3 caracteres).',
+            ]);
+        }
+
+        if ($nuevoPrecio <= 0) {
+            throw ValidationException::withMessages([
+                'precio' => 'El nuevo precio debe ser mayor a $0.00.',
+            ]);
+        }
+
+        return DB::transaction(function () use ($detalle, $nuevoPrecio, $actor, $aprobador, $motivoLimpio): DetallePedido {
+            $detalle = DetallePedido::query()
+                ->with(['producto', 'combo'])
+                ->lockForUpdate()
+                ->findOrFail($detalle->getKey());
+
+            $pedido = Pedido::query()
+                ->where('establecimiento_id', $this->establishmentId())
+                ->lockForUpdate()
+                ->findOrFail($detalle->pedido_id);
+
+            if ($pedido->estado_comercial !== EstadoComercialPedido::ABIERTO) {
+                throw ValidationException::withMessages([
+                    'pedido' => 'No puedes cambiar precios porque el pedido ya pasó a cobro o fue cerrado.',
+                ]);
+            }
+
+            if (! $detalle->isActive()) {
+                throw ValidationException::withMessages([
+                    'detalle' => 'Solo puedes cambiar el precio de una línea activa.',
+                ]);
+            }
+
+            $precioAnterior = round((float) $detalle->precio_unitario, 2);
+            $precioFormateado = number_format(round($nuevoPrecio, 2), 2, '.', '');
+
+            $detalle->update([
+                'precio_unitario' => $precioFormateado,
+            ]);
+
+            // Si el pedido ya tenía descuento, recalcular el monto de descuento contra el nuevo subtotal.
+            $pedido->unsetRelation('detalles');
+            $nuevoSubtotal = $pedido->subtotal();
+            if ($pedido->descuento_tipo !== null && (float) $pedido->descuento_valor > 0) {
+                $nuevoDescuento = $pedido->descuento_tipo === 'PORCENTAJE'
+                    ? round($nuevoSubtotal * ((float) $pedido->descuento_valor / 100.0), 2)
+                    : min($nuevoSubtotal, round((float) $pedido->descuento_valor, 2));
+
+                $pedido->update([
+                    'descuento_monto' => min($nuevoSubtotal, $nuevoDescuento),
+                ]);
+            }
+
+            $this->audit($pedido, $actor, 'detalle_precio_modificado', [
+                'detalle_id' => $detalle->getKey(),
+                'producto' => $detalle->combo?->nombre ?? $detalle->producto?->nombre,
+                'precio_anterior' => $precioAnterior,
+                'precio_nuevo' => round($nuevoPrecio, 2),
+                'motivo' => $motivoLimpio,
+                'autorizado_por_id' => $aprobador->getKey(),
+                'autorizado_por_nombre' => $aprobador->nombre,
+            ]);
+
+            return $detalle->fresh(['producto', 'combo']);
+        });
+    }
+
+    /**
      * Aplica un descuento a todo el pedido (por porcentaje o monto fijo) con motivo
-     * obligatorio. Permitido mientras el pedido no haya sido cobrado ni cerrado.
+     * obligatorio. Solo un administrador puede autorizarlo (sesión directa o PIN).
      */
     public function applyDiscount(
         Pedido $pedido,
@@ -926,9 +1023,12 @@ class PedidoService
         float $valor,
         string $motivo,
         User $actor,
+        ?User $autorizador = null,
     ): Pedido {
-        if (! $actor->can('crear_pedido') && ! $actor->can('cobrar_pedido')) {
-            throw new AuthorizationException('No tienes permiso para aplicar descuentos.');
+        $aprobador = $autorizador ?? $actor;
+
+        if (! $aprobador->can('aplicar_descuento')) {
+            throw new AuthorizationException('Solo un administrador puede aplicar descuentos al pedido.');
         }
 
         $tipoNorm = strtoupper(trim($tipo));
@@ -951,13 +1051,13 @@ class PedidoService
             ]);
         }
 
-        if ($tipoNorm === 'PORCENTAJE' && $valor > 100) {
+        if ($tipoNorm === 'PORCENTAJE' && $valor >= 100) {
             throw ValidationException::withMessages([
-                'descuento_valor' => 'El porcentaje de descuento no puede superar el 100%.',
+                'descuento_valor' => 'El porcentaje de descuento debe ser menor al 100% para emitir el DTE.',
             ]);
         }
 
-        return DB::transaction(function () use ($pedido, $tipoNorm, $valor, $motivoLimpio, $actor): Pedido {
+        return DB::transaction(function () use ($pedido, $tipoNorm, $valor, $motivoLimpio, $actor, $aprobador): Pedido {
             $pedido = Pedido::query()
                 ->where('establecimiento_id', $this->establishmentId())
                 ->lockForUpdate()
@@ -986,12 +1086,18 @@ class PedidoService
                 ? round($subtotal * ($valor / 100.0), 2)
                 : round($valor, 2);
 
+            if (round($subtotal - $monto, 2) < 0.01) {
+                throw ValidationException::withMessages([
+                    'descuento_valor' => 'El descuento debe dejar un total mínimo de $0.01 para facturación electrónica.',
+                ]);
+            }
+
             $pedido->update([
                 'descuento_tipo' => $tipoNorm,
                 'descuento_valor' => round($valor, 2),
                 'descuento_monto' => min($subtotal, $monto),
                 'descuento_motivo' => $motivoLimpio,
-                'descuento_aplicado_por_id' => $actor->getKey(),
+                'descuento_aplicado_por_id' => $aprobador->getKey(),
             ]);
 
             $this->audit($pedido, $actor, 'pedido_descuento_aplicado', [
@@ -1001,19 +1107,23 @@ class PedidoService
                 'subtotal' => $subtotal,
                 'total_neto' => round(max(0.0, $subtotal - min($subtotal, $monto)), 2),
                 'motivo' => $motivoLimpio,
+                'autorizado_por_id' => $aprobador->getKey(),
+                'autorizado_por_nombre' => $aprobador->nombre,
             ]);
 
             return $pedido->fresh(['mesa', 'detalles.producto', 'detalles.combo', 'detalles.tanda']);
         });
     }
 
-    public function clearDiscount(Pedido $pedido, User $actor): Pedido
+    public function clearDiscount(Pedido $pedido, User $actor, ?User $autorizador = null): Pedido
     {
-        if (! $actor->can('crear_pedido') && ! $actor->can('cobrar_pedido')) {
-            throw new AuthorizationException('No tienes permiso para quitar descuentos.');
+        $aprobador = $autorizador ?? $actor;
+
+        if (! $aprobador->can('aplicar_descuento')) {
+            throw new AuthorizationException('Solo un administrador puede quitar descuentos del pedido.');
         }
 
-        return DB::transaction(function () use ($pedido, $actor): Pedido {
+        return DB::transaction(function () use ($pedido, $actor, $aprobador): Pedido {
             $pedido = Pedido::query()
                 ->where('establecimiento_id', $this->establishmentId())
                 ->lockForUpdate()
@@ -1034,7 +1144,10 @@ class PedidoService
                     'descuento_aplicado_por_id' => null,
                 ]);
 
-                $this->audit($pedido, $actor, 'pedido_descuento_removido', []);
+                $this->audit($pedido, $actor, 'pedido_descuento_removido', [
+                    'autorizado_por_id' => $aprobador->getKey(),
+                    'autorizado_por_nombre' => $aprobador->nombre,
+                ]);
             }
 
             return $pedido->fresh(['mesa', 'detalles.producto', 'detalles.combo', 'detalles.tanda']);

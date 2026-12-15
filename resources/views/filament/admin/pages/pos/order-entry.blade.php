@@ -323,6 +323,9 @@
                                         <x-heroicon-o-pencil-square class="h-4 w-4" />
                                     </button>
                                 @endif
+                                <button type="button" wire:click="openPriceModal({{ $line->getKey() }})" class="bw-pos-btn-step is-edit" title="Cambiar precio (solo administrador)" aria-label="Cambiar precio de {{ $line->combo?->nombre ?? $line->producto?->nombre }}">
+                                    <x-heroicon-o-currency-dollar class="h-4 w-4" />
+                                </button>
                                 <button type="button" wire:click="removeLine({{ $line->getKey() }})" class="bw-pos-btn-step is-danger" aria-label="Eliminar">
                                     <x-heroicon-o-trash class="h-4 w-4" />
                                 </button>
@@ -366,9 +369,18 @@
                                         <span class="bw-pos-line-qty">×{{ $line->cantidad }}</span>
                                         <button
                                             type="button"
+                                            wire:click="openPriceModal({{ $line->getKey() }})"
+                                            class="bw-pos-btn-step is-edit"
+                                            title="Cambiar precio (solo administrador)"
+                                            aria-label="Cambiar precio de {{ $line->combo?->nombre ?? $line->producto?->nombre }}"
+                                        >
+                                            <x-heroicon-o-currency-dollar class="h-4 w-4" />
+                                        </button>
+                                        <button
+                                            type="button"
                                             wire:click="openSentLineCancelModal({{ $line->getKey() }}, 0)"
                                             class="bw-pos-btn-step is-danger"
-                                            title="Quitar producto enviado (envía aviso a cocina)"
+                                            title="Quitar producto enviado (solo administrador)"
                                             aria-label="Quitar {{ $line->combo?->nombre ?? $line->producto?->nombre }}"
                                         >
                                             <x-heroicon-o-trash class="h-4 w-4" />
@@ -400,6 +412,13 @@
                     <span>TOTAL</span>
                     <strong>{{ $this->money($this->total) }}</strong>
                 </div>
+
+                @if ($pedido->isUnpaid() && ($this->pendingDetails->isNotEmpty() || $this->sentDetails->where('estado_linea', \App\Enums\EstadoLineaPedido::ACTIVA)->isNotEmpty()))
+                    <button type="button" wire:click="printPreCuenta" wire:loading.attr="disabled" class="bw-pos-precuenta-btn">
+                        <x-heroicon-o-document-text class="h-4 w-4" aria-hidden="true" />
+                        <span>Imprimir pre-cuenta</span>
+                    </button>
+                @endif
 
                 <!-- CAJA DE COBRO RÁPIDO (FAST CASH / TARJETA) -->
                 @if (! $this->isReadOnly)
@@ -910,11 +929,112 @@
                         >
                     </label>
 
+                    @if (! $this->canCancelSentLineDirectly)
+                        <div class="bw-pos-admin-pin-box">
+                            <p class="bw-pos-admin-pin-title">Autorización de administrador (obligatoria)</p>
+                            <div class="bw-pos-ccf-form-grid" style="margin-top: 6px;">
+                                <label class="bw-pos-ccf-field">
+                                    <span>Usuario / código admin *</span>
+                                    <input type="text" wire:model="sentLineAdminUser" placeholder="Ej: admin" class="bw-pos-compact-input" autocomplete="off">
+                                </label>
+                                <label class="bw-pos-ccf-field">
+                                    <span>PIN / contraseña admin *</span>
+                                    <input type="password" wire:model="sentLineAdminPin" placeholder="••••" class="bw-pos-compact-input" autocomplete="new-password">
+                                </label>
+                            </div>
+                        </div>
+                    @endif
+
                     <footer class="bw-pos-numpad-dialog-footer bw-pos-customer-footer">
                         <button type="button" wire:click="closeSentLineCancelModal" class="bw-pos-secondary-button">Cancelar</button>
                         <button type="button" wire:click="confirmSentLineAdjustment" class="bw-pos-primary-button">
                             <x-heroicon-o-check class="h-5 w-5" />
                             <span>Confirmar y avisar cocina</span>
+                        </button>
+                    </footer>
+                </section>
+            </div>
+        @endif
+
+        <!-- MODAL CAMBIO DE PRECIO PUNTUAL (SOLO ADMINISTRADOR) -->
+        @if ($priceModalOpen)
+            <div class="bw-pos-combo-modal" role="dialog" aria-modal="true" aria-labelledby="price-override-title">
+                <button type="button" class="bw-pos-combo-backdrop" wire:click="closePriceModal" aria-label="Cerrar"></button>
+                <section class="bw-pos-numpad-dialog bw-pos-customer-dialog">
+                    <header class="bw-pos-numpad-dialog-header">
+                        <div>
+                            <span class="bw-pos-step-label">CAMBIO DE PRECIO · SOLO ADMINISTRADOR</span>
+                            <h2 id="price-override-title">{{ $priceTargetName }}</h2>
+                            <p>Precio actual: <strong>{{ $this->simboloMoneda }}{{ $priceCurrentValue }}</strong> · Solo aplica a este pedido (no cambia el catálogo).</p>
+                        </div>
+                        <button type="button" wire:click="closePriceModal" class="bw-pos-dialog-close" aria-label="Cerrar">
+                            <x-heroicon-o-x-mark class="h-6 w-6" />
+                        </button>
+                    </header>
+
+                    @if ($priceError)
+                        <div class="bw-pos-feedback is-error" role="alert">{{ $priceError }}</div>
+                    @endif
+
+                    <div class="bw-pos-ccf-form-grid">
+                        <label class="bw-pos-ccf-field">
+                            <span>Nuevo precio unitario ({{ $this->simboloMoneda }}) *</span>
+                            <input
+                                type="number"
+                                step="0.01"
+                                min="0.01"
+                                wire:model="priceNewValue"
+                                placeholder="0.00"
+                                class="bw-pos-compact-input"
+                                autocomplete="off"
+                            >
+                        </label>
+                        <label class="bw-pos-ccf-field">
+                            <span>Motivo obligatorio *</span>
+                            <input
+                                type="text"
+                                wire:model="priceReason"
+                                maxlength="150"
+                                placeholder="Ej: Porción especial"
+                                class="bw-pos-compact-input"
+                                autocomplete="off"
+                            >
+                        </label>
+                    </div>
+
+                    <div class="bw-pos-quick-reasons" role="group" aria-label="Motivos rápidos de cambio de precio">
+                        @foreach (['Autorizado por gerencia', 'Porción especial', 'Ajuste de precio en caja', 'Platillo fuera de menú'] as $chip)
+                            <button
+                                type="button"
+                                wire:click="pickPriceReason('{{ $chip }}')"
+                                class="bw-pos-email-btn {{ $priceReason === $chip ? 'is-primary' : '' }}"
+                            >
+                                {{ $chip }}
+                            </button>
+                        @endforeach
+                    </div>
+
+                    @if (! $this->canChangePriceDirectly)
+                        <div class="bw-pos-admin-pin-box">
+                            <p class="bw-pos-admin-pin-title">Autorización de administrador (obligatoria)</p>
+                            <div class="bw-pos-ccf-form-grid" style="margin-top: 6px;">
+                                <label class="bw-pos-ccf-field">
+                                    <span>Usuario / código admin *</span>
+                                    <input type="text" wire:model="priceAdminUser" placeholder="Ej: admin" class="bw-pos-compact-input" autocomplete="off">
+                                </label>
+                                <label class="bw-pos-ccf-field">
+                                    <span>PIN / contraseña admin *</span>
+                                    <input type="password" wire:model="priceAdminPin" placeholder="••••" class="bw-pos-compact-input" autocomplete="new-password">
+                                </label>
+                            </div>
+                        </div>
+                    @endif
+
+                    <footer class="bw-pos-numpad-dialog-footer bw-pos-customer-footer">
+                        <button type="button" wire:click="closePriceModal" class="bw-pos-secondary-button">Cancelar</button>
+                        <button type="button" wire:click="confirmPriceOverride" class="bw-pos-primary-button">
+                            <x-heroicon-o-check class="h-5 w-5" />
+                            <span>Guardar nuevo precio</span>
                         </button>
                     </footer>
                 </section>

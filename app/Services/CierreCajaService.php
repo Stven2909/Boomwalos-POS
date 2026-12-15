@@ -162,6 +162,67 @@ class CierreCajaService
         return $cerrada;
     }
 
+    /**
+     * Registra un gasto de caja en una sesión activa durante el turno.
+     * Al cerrar el día, este gasto ya aparece sumado y descontado del efectivo esperado.
+     */
+    public function registrarGastoEnTurno(
+        SesionCaja $sesion,
+        string $concepto,
+        string $monto,
+        User $actor,
+        ?string $observacion = null,
+    ): GastoCaja {
+        if (! $actor->can('cerrar_caja') && ! $actor->can('abrir_caja') && ! $actor->can('crear_pedido')) {
+            throw new AuthorizationException('No tienes permiso para reportar gastos de caja.');
+        }
+
+        if ($this->establishmentContext->id() !== (int) $sesion->establecimiento_id) {
+            throw new AuthorizationException('La caja no pertenece a la sucursal activa.');
+        }
+
+        $normalizados = $this->normalizeGastos([[
+            'concepto' => $concepto,
+            'monto' => $monto,
+            'observacion' => $observacion,
+        ]]);
+
+        if ($normalizados === []) {
+            throw ValidationException::withMessages([
+                'gastos' => 'Indica el concepto y el monto del gasto.',
+            ]);
+        }
+
+        $item = $normalizados[0];
+
+        return DB::transaction(function () use ($sesion, $item, $actor): GastoCaja {
+            $sesion = SesionCaja::query()->lockForUpdate()->findOrFail($sesion->getKey());
+
+            if ($sesion->fecha_cierre !== null) {
+                throw ValidationException::withMessages([
+                    'sesion' => 'No puedes reportar gastos en una caja ya cerrada.',
+                ]);
+            }
+
+            $gasto = GastoCaja::create([
+                'sesion_caja_id' => $sesion->getKey(),
+                'establecimiento_id' => $sesion->establecimiento_id,
+                'usuario_id' => $actor->getKey(),
+                'concepto' => $item['concepto'],
+                'monto' => $item['monto'],
+                'observacion' => $item['observacion'],
+            ]);
+
+            $this->audit($sesion, $actor, 'gasto_caja_registrado', [
+                'gasto_id' => $gasto->getKey(),
+                'concepto' => $gasto->concepto,
+                'monto' => $gasto->monto,
+            ]);
+
+            return $gasto;
+        });
+    }
+
     private function ensureNoOpenOrders(SesionCaja $sesion): void
     {
         $openOrders = Pedido::query()

@@ -96,7 +96,14 @@
                                     </span>
                                 </td>
                                 <td>
+                                    @php
+                                        $pdfSesionUrl = route('informes.ventas.comprobante-pdf', [
+                                            'sesion_caja_id' => $sesion['id'],
+                                        ]);
+                                    @endphp
                                     <button wire:click="selectSesion({{ $sesion['id'] }})" class="bw-informe-link">Ver pagos</button>
+                                    ·
+                                    <a href="{{ $pdfSesionUrl }}" target="_blank" rel="noopener" class="bw-informe-link">PDF del turno</a>
                                 </td>
                             </tr>
                         @endforeach

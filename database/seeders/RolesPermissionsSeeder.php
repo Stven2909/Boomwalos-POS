@@ -18,6 +18,7 @@ class RolesPermissionsSeeder extends Seeder
             'cobrar_pedido',
             'cancelar_pedido',
             'aplicar_descuento',
+            'cambiar_precio_pedido',
             'gestionar_productos',
             'gestionar_combos',
             'gestionar_mesas',
@@ -49,6 +50,8 @@ class RolesPermissionsSeeder extends Seeder
             'crear_pedido',
             'cobrar_pedido',
             'cancelar_pedido',
+            'aplicar_descuento',
+            'cambiar_precio_pedido',
             'gestionar_productos',
             'gestionar_combos',
             'gestionar_mesas',
@@ -77,8 +80,7 @@ class RolesPermissionsSeeder extends Seeder
             'ver_impresoras',
         ]);
 
-        // aplicar_descuento queda creado como permiso existente pero SIN asignar,
-        // a la espera de la decisión del negocio.
-        // cancelar_pedido se asignó al administrador para anular pedidos completos.
+        // cancelar_pedido, aplicar_descuento y cambiar_precio_pedido quedan exclusivos
+        // del rol administrador (en caja el cajero puede solicitar PIN de administrador).
     }
 }

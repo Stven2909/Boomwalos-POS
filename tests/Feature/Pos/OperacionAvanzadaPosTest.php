@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Pos;
 
+use App\Application\Printing\RenderCorteCaja;
 use App\Application\Printing\RenderCustomerTicket;
 use App\Application\Printing\RenderDteTicket;
 use App\Contracts\EstablishmentContextInterface;
@@ -15,13 +16,17 @@ use App\Enums\TipoTrabajoImpresion;
 use App\Filament\Pages\Cash\CloseSession;
 use App\Filament\Pages\Informes\VentasReport;
 use App\Filament\Pages\Pos\ChargeOrder;
+use App\Filament\Pages\Pos\OrderEntry;
+use App\Filament\Pages\Pos\ServiceSelection;
 use App\Models\Categoria;
 use App\Models\ColaVentaFiscal;
 use App\Models\ConfiguracionFiscal;
 use App\Models\Establecimiento;
+use App\Models\EventoAuditoria;
 use App\Models\GastoCaja;
 use App\Models\Impresora;
 use App\Models\Mesa;
+use App\Models\Pago;
 use App\Models\Producto;
 use App\Models\SesionCaja;
 use App\Models\TrabajoImpresion;
@@ -32,6 +37,7 @@ use App\Services\CobroService;
 use App\Services\PedidoService;
 use App\Services\ReportesService;
 use Database\Seeders\RolesPermissionsSeeder;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Validation\ValidationException;
@@ -177,7 +183,7 @@ class OperacionAvanzadaPosTest extends TestCase
         $this->assertStringContainsString('INVERSIONES TICAS S. A. DE C. V.', $dteLineas[0]);
     }
 
-    public function test_cajero_puede_quitar_reducir_y_agregar_productos_enviados_a_comanda_pero_se_bloquea_al_pasar_a_cobro(): void
+    public function test_eliminar_producto_comandado_exige_administrador_o_pin_y_se_bloquea_al_pasar_a_cobro(): void
     {
         Queue::fake();
 
@@ -195,16 +201,23 @@ class OperacionAvanzadaPosTest extends TestCase
         $pedidoService->updatePendingQuantity($pedido, $detalle->fresh(), 2); // cantidad = 2
         $pedidoService->sendPendingBatch($pedido->fresh(), $this->cashier);
 
-        // Motivo obligatorio al modificar línea enviada
+        // Cajero SIN autorización de administrador es rechazado
         try {
-            $pedidoService->adjustSentLine($detalle->fresh(), 1, $this->cashier, 'no');
-            $this->fail('Debió exigir un motivo de al menos 3 caracteres.');
-        } catch (ValidationException $e) {
-            $this->assertArrayHasKey('motivo', $e->errors());
+            $pedidoService->adjustSentLine($detalle->fresh(), 1, $this->cashier, 'Cliente cambió de opinión');
+            $this->fail('Cajero sin administrador no debe poder quitar producto comandado.');
+        } catch (AuthorizationException $e) {
+            $this->assertStringContainsString('administrador', strtolower($e->getMessage()));
         }
 
-        // Reducir en 1 unidad genera aviso de anulación a cocina y deja cantidad = 1
-        $pedidoService->adjustSentLine($detalle->fresh(), 1, $this->cashier, 'Cliente cambió de opinión');
+        // Cajero desde OrderEntry CON PIN válido de administrador reduce 1 unidad
+        Livewire::test(OrderEntry::class, ['pedido' => $pedido->fresh()])
+            ->call('openSentLineCancelModal', $detalle->getKey(), 1)
+            ->set('sentLineReason', 'Cliente cambió de opinión')
+            ->set('sentLineAdminUser', 'admin01')
+            ->set('sentLineAdminPin', '1234')
+            ->call('confirmSentLineAdjustment')
+            ->assertSet('sentLineModalOpen', false);
+
         $this->assertSame(1, $detalle->fresh()->cantidad);
         $this->assertSame(EstadoLineaPedido::ACTIVA, $detalle->fresh()->estado_linea);
 
@@ -218,12 +231,19 @@ class OperacionAvanzadaPosTest extends TestCase
         $this->assertStringContainsString('Cliente cambió de opinión', $avisoCocina->contenido);
         $this->assertStringContainsString('CANCELAR: -1 x Pupusa revuelta', $avisoCocina->contenido);
 
+        // Verificar que auditoría registró al administrador que autorizó
+        $auditoria = EventoAuditoria::query()
+            ->where('tipo_evento', 'detalle_pedido_reducido')
+            ->latest('id')
+            ->firstOrFail();
+        $this->assertSame($this->admin->getKey(), $auditoria->payload['autorizado_por_id']);
+
         // Mientras siga ABIERTO todavía puede agregar otro producto nuevo
         $nuevoDetalle = $pedidoService->addProduct($pedido->fresh(), $this->bebida, $this->cashier);
         $this->assertSame(1, $nuevoDetalle->cantidad);
 
-        // También puede quitar completamente la línea restante enviada a cocina
-        $pedidoService->adjustSentLine($detalle->fresh(), 1, $this->cashier, 'Ya no desea pupusas');
+        // Administrador directo puede quitar completamente la línea restante enviada a cocina
+        $pedidoService->adjustSentLine($detalle->fresh(), 1, $this->admin, 'Ya no desea pupusas');
         $this->assertSame(EstadoLineaPedido::CANCELADA, $detalle->fresh()->estado_linea);
 
         // Enviamos la bebida a cocina y pasamos el pedido a PENDIENTE_COBRO
@@ -231,23 +251,63 @@ class OperacionAvanzadaPosTest extends TestCase
         $pedidoService->sendToCashRegister($pedido->fresh(), $this->cashier);
         $this->assertSame(EstadoComercialPedido::PENDIENTE_COBRO, $pedido->fresh()->estado_comercial);
 
-        // Una vez en cobro, NO puede agregar ni editar/quitar productos
+        // Una vez en cobro, NO puede agregar ni editar/quitar productos (ni siquiera admin)
         try {
-            $pedidoService->addProduct($pedido->fresh(), $this->pupusa, $this->cashier);
+            $pedidoService->addProduct($pedido->fresh(), $this->pupusa, $this->admin);
             $this->fail('No debe permitir agregar productos en PENDIENTE_COBRO.');
         } catch (ValidationException $e) {
             $this->assertArrayHasKey('pedido', $e->errors());
         }
 
         try {
-            $pedidoService->adjustSentLine($nuevoDetalle->fresh(), 1, $this->cashier, 'Intento en cobro');
+            $pedidoService->adjustSentLine($nuevoDetalle->fresh(), 1, $this->admin, 'Intento en cobro');
             $this->fail('No debe permitir modificar productos en PENDIENTE_COBRO.');
         } catch (ValidationException $e) {
             $this->assertArrayHasKey('pedido', $e->errors());
         }
     }
 
-    public function test_descuento_de_pedido_se_aplica_en_totales_ticket_y_prorrateo_dte(): void
+    public function test_cambio_de_precio_puntual_solo_administrador_o_pin_sin_alterar_catalogo(): void
+    {
+        Queue::fake();
+
+        $pedidoService = app(PedidoService::class);
+        $pedido = $pedidoService->startOrder(TipoPedido::PARA_LLEVAR, $this->cashier);
+        $detalle = $pedidoService->addProduct($pedido, $this->pupusa, $this->cashier); // $5.00
+
+        // Cajero sin autorización es rechazado
+        try {
+            $pedidoService->overrideLinePrice($detalle->fresh(), 4.25, $this->cashier, 'Porción pequeña');
+            $this->fail('Cajero sin administrador no debe poder cambiar precios.');
+        } catch (AuthorizationException $e) {
+            $this->assertStringContainsString('administrador', strtolower($e->getMessage()));
+        }
+
+        // Cajero desde OrderEntry CON PIN de administrador cambia el precio a $4.25
+        Livewire::test(OrderEntry::class, ['pedido' => $pedido->fresh()])
+            ->call('openPriceModal', $detalle->getKey())
+            ->set('priceNewValue', '4.25')
+            ->set('priceReason', 'Porción especial autorizada')
+            ->set('priceAdminUser', 'admin01')
+            ->set('priceAdminPin', '1234')
+            ->call('confirmPriceOverride')
+            ->assertSet('priceModalOpen', false);
+
+        $this->assertEquals(4.25, (float) $detalle->fresh()->precio_unitario);
+        $this->assertEquals(4.25, $pedido->fresh()->total());
+        // El precio base del catálogo permanece intacto en $5.00
+        $this->assertEquals(5.00, (float) $this->pupusa->fresh()->precio);
+
+        $auditoria = EventoAuditoria::query()
+            ->where('tipo_evento', 'detalle_precio_modificado')
+            ->latest('id')
+            ->firstOrFail();
+        $this->assertSame($this->admin->getKey(), $auditoria->payload['autorizado_por_id']);
+        $this->assertEquals(5.00, $auditoria->payload['precio_anterior']);
+        $this->assertEquals(4.25, $auditoria->payload['precio_nuevo']);
+    }
+
+    public function test_descuento_general_exige_administrador_o_pin_y_prorratea_dte(): void
     {
         Queue::fake();
 
@@ -257,11 +317,32 @@ class OperacionAvanzadaPosTest extends TestCase
         $pedidoService->updatePendingQuantity($pedido, $d1->fresh(), 2); // $10.00
         $pedidoService->addProduct($pedido, $this->bebida, $this->cashier); // $2.50 -> subtotal $12.50
 
-        // Aplicar 20% desde ChargeOrder con motivo obligatorio
+        // Cajero sin autorización de administrador es rechazado
+        try {
+            $pedidoService->applyDiscount($pedido->fresh(), 'PORCENTAJE', 20, 'Autorizado por jefe', $this->cashier);
+            $this->fail('Cajero sin administrador no debe poder aplicar descuento.');
+        } catch (AuthorizationException $e) {
+            $this->assertStringContainsString('administrador', strtolower($e->getMessage()));
+        }
+
+        // Descuento del 100% (total $0.00) es rechazado para proteger la emisión DTE
+        try {
+            $pedidoService->applyDiscount($pedido->fresh(), 'PORCENTAJE', 100, 'Cortesía total', $this->admin);
+            $this->fail('No debe permitir descuento del 100% que deje total en $0.00.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('descuento_valor', $e->errors());
+        }
+
+        // Cajero en ChargeOrder aplicando 20% con PIN de administrador
         Livewire::test(ChargeOrder::class, ['pedido' => $pedido->fresh()])
             ->call('abrirModalDescuento')
             ->call('elegirPorcentajeRapido', '20')
             ->set('descuentoMotivo', 'Autorizado por el jefe - familia')
+            ->set('descuentoAdminUser', 'admin01')
+            ->set('descuentoAdminPin', 'wrong')
+            ->call('aplicarDescuento')
+            ->assertSet('descuentoModalOpen', true)
+            ->set('descuentoAdminPin', '1234')
             ->call('aplicarDescuento')
             ->assertSet('descuentoModalOpen', false)
             ->assertSee('$12.50')
@@ -273,6 +354,7 @@ class OperacionAvanzadaPosTest extends TestCase
 
         $pedido = $pedido->fresh();
         $this->assertSame('PORCENTAJE', $pedido->descuento_tipo);
+        $this->assertSame($this->admin->getKey(), $pedido->descuento_aplicado_por_id);
         $this->assertEquals(2.50, $pedido->descuentoMonto());
         $this->assertEquals(10.00, $pedido->total());
 
@@ -296,18 +378,51 @@ class OperacionAvanzadaPosTest extends TestCase
         $this->assertEquals(10.00, round($sumaBruta - $sumaDescuentos, 2));
     }
 
-    public function test_gastos_al_cierre_de_caja_y_comprobantes_pdf_y_termico_en_informe_de_ventas(): void
+    public function test_pre_cuenta_imprime_detalle_sin_cobrar_ni_emitir_dte(): void
+    {
+        Queue::fake();
+
+        $pedidoService = app(PedidoService::class);
+        $pedido = $pedidoService->startOrder(TipoPedido::PARA_LLEVAR, $this->cashier);
+        $pedidoService->addProduct($pedido, $this->pupusa, $this->cashier);
+        $pedidoService->addProduct($pedido, $this->bebida, $this->cashier);
+
+        Livewire::test(OrderEntry::class, ['pedido' => $pedido->fresh()])
+            ->call('printPreCuenta')
+            ->assertHasNoErrors();
+
+        $trabajo = TrabajoImpresion::query()
+            ->where('pedido_id', $pedido->getKey())
+            ->where('tipo_trabajo', TipoTrabajoImpresion::PRE_CUENTA->value)
+            ->latest('id')
+            ->firstOrFail();
+
+        $this->assertStringContainsString('INVERSIONES TICAS S. A. DE C. V.', $trabajo->contenido);
+        $this->assertStringContainsString('*** PRE-CUENTA ***', $trabajo->contenido);
+        $this->assertStringContainsString('DOCUMENTO NO FISCAL', $trabajo->contenido);
+        $this->assertStringContainsString('NO ES COMPROBANTE DE PAGO', $trabajo->contenido);
+        $this->assertStringContainsString('Pupusa revuelta', $trabajo->contenido);
+        $this->assertStringContainsString('TOTAL A PAGAR:', $trabajo->contenido);
+        $this->assertStringContainsString('$7.50', $trabajo->contenido);
+
+        // Verifica que NO se cobró ni se generó DTE
+        $this->assertSame(EstadoComercialPedido::ABIERTO, $pedido->fresh()->estado_comercial);
+        $this->assertSame(0, Pago::query()->where('pedido_id', $pedido->getKey())->count());
+        $this->assertSame(0, VentaFiscalPos::query()->where('pedido_id', $pedido->getKey())->count());
+    }
+
+    public function test_gastos_en_turno_y_al_cierre_mas_pdf_diario_y_termico(): void
     {
         Queue::fake();
 
         $pedidoService = app(PedidoService::class);
         $cobroService = app(CobroService::class);
 
-        // Venta 1: Efectivo $10.00 con $2.00 de descuento -> neto $8.00
+        // Venta 1: Efectivo $10.00 con $2.00 de descuento autorizado por admin -> neto $8.00
         $p1 = $pedidoService->startOrder(TipoPedido::PARA_LLEVAR, $this->cashier);
         $d1 = $pedidoService->addProduct($p1, $this->pupusa, $this->cashier);
         $pedidoService->updatePendingQuantity($p1, $d1->fresh(), 2); // $10.00
-        $pedidoService->applyDiscount($p1->fresh(), 'MONTO', 2.00, 'Cortesía gerente', $this->cashier);
+        $pedidoService->applyDiscount($p1->fresh(), 'MONTO', 2.00, 'Cortesía gerente', $this->cashier, $this->admin);
         $cobroService->charge($p1->fresh(), MetodoPago::EFECTIVO, '10.00', $this->cashier);
 
         // Venta 2: Tarjeta $5.00 sin descuento -> neto $5.00
@@ -315,12 +430,42 @@ class OperacionAvanzadaPosTest extends TestCase
         $pedidoService->addProduct($p2, $this->pupusa, $this->cashier);
         $cobroService->charge($p2->fresh(), MetodoPago::TARJETA, '5.00', $this->cashier, ['aprobada' => true, 'referencia' => 'POS-TEST-01']);
 
-        // Cerrar caja con 2 gastos ($3.00 hielo + $1.50 servilletas = $4.50)
+        // Gasto 1 reportado DURANTE EL TURNO desde ServiceSelection ($3.00 hielo)
+        Livewire::test(ServiceSelection::class)
+            ->call('openExpenseModal')
+            ->set('gastoConcepto', 'Compra de hielo')
+            ->set('gastoMonto', '3.00')
+            ->call('saveShiftExpense')
+            ->assertSet('expenseModalOpen', false);
+
+        // Cajero puede descargar el PDF exacto de su sesión de caja (por sesion_caja_id) antes de cerrar
+        $pdfTurnoCajero = $this->get(route('informes.ventas.comprobante-pdf', [
+            'sesion_caja_id' => $this->sesion->getKey(),
+        ]));
+        $pdfTurnoCajero->assertOk();
+        $this->assertStringStartsWith('%PDF-', (string) $pdfTurnoCajero->getContent());
+
+        // Cajero también puede descargar el PDF diario de hoy (1 solo día)
+        $hoy = now()->format('Y-m-d');
+        $pdfDiarioCajero = $this->get(route('informes.ventas.comprobante-pdf', [
+            'fecha_inicio' => $hoy,
+            'fecha_fin' => $hoy,
+            'establecimiento_id' => $this->establishment->getKey(),
+        ]));
+        $pdfDiarioCajero->assertOk();
+        $this->assertStringStartsWith('%PDF-', (string) $pdfDiarioCajero->getContent());
+
+        // Cajero NO puede descargar un rango de varios días (exclusivo de ver_reportes)
+        $this->get(route('informes.ventas.comprobante-pdf', [
+            'fecha_inicio' => now()->subDays(5)->format('Y-m-d'),
+            'fecha_fin' => $hoy,
+            'establecimiento_id' => $this->establishment->getKey(),
+        ]))->assertForbidden();
+
+        // Gasto 2 reportado AL CIERRE ($1.50 servilletas) -> total gastos = $4.50
         // Esperado = $50.00 inicial + $8.00 efectivo - $4.50 gastos = $53.50
         Livewire::test(CloseSession::class)
-            ->set('nuevoGastoConcepto', 'Compra de hielo')
-            ->set('nuevoGastoMonto', '3.00')
-            ->call('agregarGasto')
+            ->assertSee('Compra de hielo')
             ->set('nuevoGastoConcepto', 'Servilletas y bolsas')
             ->set('nuevoGastoMonto', '1.50')
             ->call('agregarGasto')
@@ -336,6 +481,12 @@ class OperacionAvanzadaPosTest extends TestCase
         $this->assertEquals(53.50, (float) $sesionCerrada->efectivo_esperado);
         $this->assertEquals(0.00, (float) $sesionCerrada->diferencia);
         $this->assertSame(2, GastoCaja::query()->where('sesion_caja_id', $sesionCerrada->getKey())->count());
+
+        // Verificar que RenderCorteCaja incluye razón social, total de gastos y detalle de gastos
+        $corteTicket = app(RenderCorteCaja::class)->render($sesionCerrada, $this->cashier);
+        $this->assertStringContainsString('INVERSIONES TICAS S. A. DE C. V.', $corteTicket);
+        $this->assertStringContainsString('Gastos caja       -$4.50', $corteTicket);
+        $this->assertStringContainsString('Compra de hielo', $corteTicket);
 
         // Verificar resumen financiero del mes como administrador
         $this->actingAs($this->admin);
@@ -357,7 +508,7 @@ class OperacionAvanzadaPosTest extends TestCase
         $this->assertEquals(53.50, $financiero['efectivo_mas_caja']);
         $this->assertCount(2, $financiero['gastos']);
 
-        // Probar descarga del comprobante PDF formal
+        // Probar descarga del comprobante PDF formal multi-día como administrador
         $pdfResponse = $this->get(route('informes.ventas.comprobante-pdf', [
             'fecha_inicio' => now()->startOfMonth()->format('Y-m-d'),
             'fecha_fin' => now()->format('Y-m-d'),

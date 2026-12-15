@@ -118,6 +118,7 @@ class PdfTicketService
     {
         return match ($job->tipo_trabajo) {
             TipoTrabajoImpresion::CORTE_CAJA => "Corte de caja #{$job->getKey()}",
+            TipoTrabajoImpresion::PRE_CUENTA => "Pre-cuenta #{$job->getKey()}",
             TipoTrabajoImpresion::TICKET => "Comprobante de pago #{$job->getKey()}",
             default => "Comanda #{$job->getKey()}",
         };

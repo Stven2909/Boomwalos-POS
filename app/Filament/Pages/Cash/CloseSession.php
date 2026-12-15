@@ -4,6 +4,7 @@ namespace App\Filament\Pages\Cash;
 
 use App\Contracts\EstablishmentContextInterface;
 use App\Filament\Pages\Dashboard;
+use App\Models\GastoCaja;
 use App\Models\SesionCaja;
 use App\Services\CierreCajaService;
 use App\Services\Gaveta\RegistradoraSincronizacionService;
@@ -126,6 +127,50 @@ class CloseSession extends Page
     public function getEfectivoEsperadoProperty(): string
     {
         return $this->resumen['efectivo_esperado'];
+    }
+
+    /**
+     * @return array<int, array{id: int, concepto: string, monto: string, hora: string, usuario: string}>
+     */
+    public function getGastosRegistradosProperty(): array
+    {
+        $sesion = $this->activeSession();
+        if (! $sesion) {
+            return [];
+        }
+
+        return GastoCaja::query()
+            ->where('sesion_caja_id', $sesion->getKey())
+            ->with('usuario')
+            ->orderBy('created_at')
+            ->get()
+            ->map(fn (GastoCaja $g): array => [
+                'id' => $g->getKey(),
+                'concepto' => $g->concepto,
+                'monto' => bcadd((string) $g->monto, '0', 2),
+                'hora' => $g->created_at?->setTimezone('America/El_Salvador')->format('H:i') ?? '',
+                'usuario' => $g->usuario?->nombre ?? '',
+            ])
+            ->all();
+    }
+
+    public function getDailyPdfUrlProperty(): string
+    {
+        $sesion = $this->activeSession();
+
+        if ($sesion) {
+            return route('informes.ventas.comprobante-pdf', [
+                'sesion_caja_id' => $sesion->getKey(),
+            ]);
+        }
+
+        $hoy = now()->format('Y-m-d');
+
+        return route('informes.ventas.comprobante-pdf', array_filter([
+            'fecha_inicio' => $hoy,
+            'fecha_fin' => $hoy,
+            'establecimiento_id' => app(EstablishmentContextInterface::class)->idOrNull(),
+        ], fn ($v): bool => $v !== null && $v !== ''));
     }
 
     public function getHasConteoProperty(): bool

@@ -2,6 +2,8 @@
 
 namespace App\Filament\Pages\Pos;
 
+use App\Application\Printing\QueuePreCuentaTicket;
+use App\Application\Printing\QueueTicketResult;
 use App\Enums\DisponibilidadProducto;
 use App\Enums\EstadoComercialPedido;
 use App\Enums\EstadoImpresion;
@@ -18,6 +20,7 @@ use App\Models\Mesa;
 use App\Models\Pedido;
 use App\Models\Producto;
 use App\Models\UbicacionMesa;
+use App\Services\AdminAuthorizationService;
 use App\Services\CobroService;
 use App\Services\ConfiguracionService;
 use App\Services\Orders\OrderLinePresenter;
@@ -106,7 +109,29 @@ class OrderEntry extends PosPage
 
     public string $sentLineReason = '';
 
+    public string $sentLineAdminUser = '';
+
+    public string $sentLineAdminPin = '';
+
     public ?string $sentLineError = null;
+
+    public bool $priceModalOpen = false;
+
+    public ?int $priceTargetLineId = null;
+
+    public string $priceTargetName = '';
+
+    public string $priceCurrentValue = '';
+
+    public string $priceNewValue = '';
+
+    public string $priceReason = '';
+
+    public string $priceAdminUser = '';
+
+    public string $priceAdminPin = '';
+
+    public ?string $priceError = null;
 
     public function mount(Pedido $pedido): void
     {
@@ -846,6 +871,16 @@ class OrderEntry extends PosPage
         $this->feedback = 'No se puede cambiar el flujo de una cuenta activa. Finaliza o cancela el pedido y crea uno nuevo.';
     }
 
+    public function getCanCancelSentLineDirectlyProperty(): bool
+    {
+        return auth()->user()?->can('cancelar_pedido') ?? false;
+    }
+
+    public function getCanChangePriceDirectlyProperty(): bool
+    {
+        return auth()->user()?->can('cambiar_precio_pedido') ?? false;
+    }
+
     public function openSentLineCancelModal(int $lineId, int $qtyToRemove = 0): void
     {
         if ($this->isReadOnly) {
@@ -864,6 +899,8 @@ class OrderEntry extends PosPage
         $this->sentLineTargetName = (string) ($line->combo?->nombre ?? $line->producto?->nombre ?? 'Producto');
         $this->sentLineRemoveQty = $qtyToRemove > 0 ? min($qtyToRemove, (int) $line->cantidad) : (int) $line->cantidad;
         $this->sentLineReason = '';
+        $this->sentLineAdminUser = '';
+        $this->sentLineAdminPin = '';
         $this->sentLineError = null;
         $this->sentLineModalOpen = true;
     }
@@ -874,6 +911,8 @@ class OrderEntry extends PosPage
         $this->sentLineTargetId = null;
         $this->sentLineTargetName = '';
         $this->sentLineReason = '';
+        $this->sentLineAdminUser = '';
+        $this->sentLineAdminPin = '';
         $this->sentLineError = null;
     }
 
@@ -897,22 +936,141 @@ class OrderEntry extends PosPage
         }
 
         try {
+            $autorizador = app(AdminAuthorizationService::class)->resolveAuthorizer(
+                auth()->user(),
+                'cancelar_pedido',
+                $this->sentLineAdminUser,
+                $this->sentLineAdminPin,
+                $this->pedido->establecimiento_id,
+            );
+
             app(PedidoService::class)->adjustSentLine(
                 $line,
                 $this->sentLineRemoveQty,
                 auth()->user(),
                 $this->sentLineReason,
+                $autorizador,
             );
 
             $qty = $this->sentLineRemoveQty;
             $name = $this->sentLineTargetName;
             $this->closeSentLineCancelModal();
             $this->refreshPedido();
-            $this->feedback = "Anulación enviada a cocina (-{$qty} × {$name}) y registrada en auditoría.";
+            $this->feedback = "Anulación autorizada por {$autorizador->nombre} y enviada a cocina (-{$qty} × {$name}).";
         } catch (ValidationException $exception) {
             $this->sentLineError = collect($exception->errors())->flatten()->first() ?? 'No se pudo anular el producto.';
         } catch (\Throwable $exception) {
             $this->sentLineError = $exception->getMessage();
+        }
+    }
+
+    public function openPriceModal(int $lineId): void
+    {
+        if (! $this->pedido->isUnpaid()) {
+            $this->feedback = 'No puedes cambiar precios de un pedido ya cobrado o cerrado.';
+
+            return;
+        }
+
+        $line = $this->pedido->detalles->firstWhere('id', $lineId);
+        if (! $line || ! $line->isActive()) {
+            return;
+        }
+
+        $this->priceTargetLineId = $line->getKey();
+        $this->priceTargetName = (string) ($line->combo?->nombre ?? $line->producto?->nombre ?? 'Producto');
+        $this->priceCurrentValue = number_format((float) $line->precio_unitario, 2, '.', '');
+        $this->priceNewValue = $this->priceCurrentValue;
+        $this->priceReason = '';
+        $this->priceAdminUser = '';
+        $this->priceAdminPin = '';
+        $this->priceError = null;
+        $this->priceModalOpen = true;
+    }
+
+    public function closePriceModal(): void
+    {
+        $this->priceModalOpen = false;
+        $this->priceTargetLineId = null;
+        $this->priceTargetName = '';
+        $this->priceCurrentValue = '';
+        $this->priceNewValue = '';
+        $this->priceReason = '';
+        $this->priceAdminUser = '';
+        $this->priceAdminPin = '';
+        $this->priceError = null;
+    }
+
+    public function pickPriceReason(string $motivo): void
+    {
+        $this->priceReason = $motivo;
+        $this->priceError = null;
+    }
+
+    public function confirmPriceOverride(): void
+    {
+        if (! $this->priceTargetLineId) {
+            return;
+        }
+
+        if (! is_numeric($this->priceNewValue) || (float) $this->priceNewValue <= 0) {
+            $this->priceError = 'Ingresa un precio válido mayor a $0.00.';
+
+            return;
+        }
+
+        $line = $this->pedido->detalles->firstWhere('id', $this->priceTargetLineId);
+        if (! $line) {
+            $this->closePriceModal();
+
+            return;
+        }
+
+        try {
+            $autorizador = app(AdminAuthorizationService::class)->resolveAuthorizer(
+                auth()->user(),
+                'cambiar_precio_pedido',
+                $this->priceAdminUser,
+                $this->priceAdminPin,
+                $this->pedido->establecimiento_id,
+            );
+
+            $updated = app(PedidoService::class)->overrideLinePrice(
+                $line,
+                (float) $this->priceNewValue,
+                auth()->user(),
+                $this->priceReason,
+                $autorizador,
+            );
+
+            $name = $this->priceTargetName;
+            $newFormatted = $this->money((float) $updated->precio_unitario);
+            $this->closePriceModal();
+            $this->refreshPedido();
+            $this->feedback = "Precio actualizado a {$newFormatted} en {$name} (autorizó: {$autorizador->nombre}).";
+        } catch (ValidationException $exception) {
+            $this->priceError = collect($exception->errors())->flatten()->first() ?? 'No se pudo cambiar el precio.';
+        } catch (\Throwable $exception) {
+            $this->priceError = $exception->getMessage();
+        }
+    }
+
+    public function printPreCuenta(): void
+    {
+        try {
+            $result = app(QueuePreCuentaTicket::class)->handle($this->pedido, auth()->user());
+
+            if ($result->status === QueueTicketResult::NO_PRINTER) {
+                $this->feedback = 'No hay una impresora de tickets activa configurada para imprimir la pre-cuenta.';
+
+                return;
+            }
+
+            $this->feedback = 'Pre-cuenta enviada a impresión (trabajo #'.$result->trabajo?->getKey().'). El pedido sigue abierto sin cobrar.';
+        } catch (ValidationException $exception) {
+            $this->feedback = collect($exception->errors())->flatten()->first() ?? 'No se pudo imprimir la pre-cuenta.';
+        } catch (\Throwable $exception) {
+            $this->feedback = $exception->getMessage();
         }
     }
 

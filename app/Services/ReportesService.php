@@ -207,21 +207,38 @@ class ReportesService
 
         $sesiones = $this->sesionesCerradas($desde, $hasta, $establecimientoId);
 
-        $totalFondoInicial = round((float) $sesiones->sum('monto_inicial'), 2);
-        $totalGastos = round((float) $sesiones->sum('total_gastos'), 2);
+        $sesionesAbiertas = SesionCaja::query()
+            ->whereNull('fecha_cierre')
+            ->whereBetween('fecha_apertura', [$desde, $hasta])
+            ->whereIn('establecimiento_id', $ids)
+            ->get(['id', 'monto_inicial']);
+
+        $totalFondoInicial = round(
+            (float) $sesiones->sum('monto_inicial') + (float) $sesionesAbiertas->sum('monto_inicial'),
+            2,
+        );
         $totalEfectivoEsperado = round((float) $sesiones->sum('efectivo_esperado'), 2);
         $totalEfectivoContado = round((float) $sesiones->sum('efectivo_contado'), 2);
         $totalDiferencia = round((float) $sesiones->sum('diferencia'), 2);
 
-        $gastos = GastoCaja::query()
-            ->whereHas('sesionCaja', function (Builder $q) use ($desde, $hasta, $ids): void {
-                $q->whereNotNull('fecha_cierre')
-                    ->whereBetween('fecha_cierre', [$desde, $hasta])
-                    ->whereIn('establecimiento_id', $ids);
+        $gastosModels = GastoCaja::query()
+            ->whereIn('establecimiento_id', $ids)
+            ->where(function (Builder $q) use ($desde, $hasta): void {
+                $q->whereHas('sesionCaja', function (Builder $sq) use ($desde, $hasta): void {
+                    $sq->whereNotNull('fecha_cierre')
+                        ->whereBetween('fecha_cierre', [$desde, $hasta]);
+                })->orWhere(function (Builder $oq) use ($desde, $hasta): void {
+                    $oq->whereHas('sesionCaja', fn (Builder $sq) => $sq->whereNull('fecha_cierre'))
+                        ->whereBetween('created_at', [$desde, $hasta]);
+                });
             })
             ->with(['usuario', 'sesionCaja.establecimiento'])
             ->orderByDesc('created_at')
-            ->get()
+            ->get();
+
+        $totalGastos = round((float) $gastosModels->sum('monto'), 2);
+
+        $gastos = $gastosModels
             ->map(fn (GastoCaja $gasto): array => [
                 'id' => $gasto->getKey(),
                 'sesion_caja_id' => $gasto->sesion_caja_id,
@@ -252,6 +269,140 @@ class ReportesService
             'efectivo_neto_periodo' => round($ventasEfectivo - $totalGastos, 2),
             'efectivo_mas_caja' => round($totalFondoInicial + $ventasEfectivo - $totalGastos, 2),
             'gastos' => $gastos,
+        ];
+    }
+
+    /**
+     * Resumen financiero exacto acotado a una sesión de caja específica (abierta o cerrada).
+     * Evita mezclar turnos cuando hay dos turnos el mismo día o un turno cruza medianoche.
+     */
+    public function resumenFinancieroPorSesion(SesionCaja $sesion): array
+    {
+        $this->ensureAccessibleEstablishment((int) $sesion->establecimiento_id);
+
+        $sesion->loadMissing(['establecimiento', 'usuarioApertura', 'usuarioCierre', 'gastos.usuario']);
+
+        $pagos = Pago::query()
+            ->where('sesion_caja_id', $sesion->getKey())
+            ->get(['pedido_id', 'metodo_pago', 'monto_recibido', 'cambio_devuelto']);
+
+        $ventasEfectivo = 0.0;
+        $ventasTarjeta = 0.0;
+
+        foreach ($pagos as $pago) {
+            $neto = (float) ($pago->monto_recibido ?? 0) - (float) ($pago->cambio_devuelto ?? 0);
+            if ($pago->metodo_pago === MetodoPago::EFECTIVO) {
+                $ventasEfectivo += $neto;
+            } else {
+                $ventasTarjeta += $neto;
+            }
+        }
+
+        $ventasEfectivo = round($ventasEfectivo, 2);
+        $ventasTarjeta = round($ventasTarjeta, 2);
+        $pedidoIds = $pagos->pluck('pedido_id')->filter()->unique()->values()->all();
+
+        $ventasBrutas = 0.0;
+        $totalDescuentos = 0.0;
+        $cantidadPedidos = count($pedidoIds);
+
+        if ($pedidoIds !== []) {
+            $ventasBrutas = round((float) DetallePedido::query()
+                ->whereIn('pedido_id', $pedidoIds)
+                ->where('estado_linea', EstadoLineaPedido::ACTIVA->value)
+                ->selectRaw('COALESCE(SUM(precio_unitario * cantidad), 0) as total')
+                ->value('total'), 2);
+
+            $totalDescuentos = round((float) Pedido::query()
+                ->whereIn('id', $pedidoIds)
+                ->sum('descuento_monto'), 2);
+        }
+
+        $ventasNetas = round(max(0.0, $ventasBrutas - $totalDescuentos), 2);
+        $fondoInicial = round((float) $sesion->monto_inicial, 2);
+        $totalGastos = round((float) $sesion->gastos->sum('monto'), 2);
+        $esperado = $sesion->fecha_cierre !== null
+            ? round((float) $sesion->efectivo_esperado, 2)
+            : round($fondoInicial + $ventasEfectivo - $totalGastos, 2);
+        $contado = $sesion->fecha_cierre !== null ? round((float) $sesion->efectivo_contado, 2) : 0.0;
+        $diferencia = $sesion->fecha_cierre !== null ? round((float) $sesion->diferencia, 2) : 0.0;
+
+        $gastos = $sesion->gastos
+            ->sortByDesc('created_at')
+            ->map(fn (GastoCaja $gasto): array => [
+                'id' => $gasto->getKey(),
+                'sesion_caja_id' => $gasto->sesion_caja_id,
+                'fecha' => ($gasto->created_at ?? $sesion->fecha_cierre)?->format('d/m/Y H:i') ?? '-',
+                'concepto' => $gasto->concepto,
+                'monto' => round((float) $gasto->monto, 2),
+                'usuario' => $gasto->usuario?->nombre ?? '-',
+                'sucursal' => $sesion->establecimiento?->nombre ?? '-',
+            ])
+            ->values()
+            ->all();
+
+        $granTotalMetodos = $ventasEfectivo + $ventasTarjeta;
+        $metodosPago = collect(MetodoPago::cases())->map(function (MetodoPago $metodo) use ($ventasEfectivo, $ventasTarjeta, $granTotalMetodos): array {
+            $total = $metodo === MetodoPago::EFECTIVO ? $ventasEfectivo : $ventasTarjeta;
+
+            return [
+                'metodo_pago' => $metodo->value,
+                'total' => $total,
+                'porcentaje' => $granTotalMetodos > 0 ? round($total / $granTotalMetodos * 100, 1) : 0.0,
+            ];
+        })->all();
+
+        $topProductos = [];
+        if ($pedidoIds !== []) {
+            $prods = DetallePedido::query()
+                ->whereIn('detalles_pedido.pedido_id', $pedidoIds)
+                ->where('detalles_pedido.estado_linea', EstadoLineaPedido::ACTIVA->value)
+                ->whereNotNull('detalles_pedido.producto_id')
+                ->join('productos', 'productos.id', '=', 'detalles_pedido.producto_id')
+                ->groupBy('detalles_pedido.producto_id', 'productos.nombre')
+                ->selectRaw('productos.nombre as nombre, SUM(detalles_pedido.cantidad) as cantidad_vendida, SUM(detalles_pedido.precio_unitario * detalles_pedido.cantidad) as monto_total, false as es_combo')
+                ->get()
+                ->toBase();
+
+            $combos = DetallePedido::query()
+                ->whereIn('detalles_pedido.pedido_id', $pedidoIds)
+                ->where('detalles_pedido.estado_linea', EstadoLineaPedido::ACTIVA->value)
+                ->whereNotNull('detalles_pedido.combo_id')
+                ->join('combos', 'combos.id', '=', 'detalles_pedido.combo_id')
+                ->groupBy('detalles_pedido.combo_id', 'combos.nombre')
+                ->selectRaw('combos.nombre as nombre, SUM(detalles_pedido.cantidad) as cantidad_vendida, SUM(detalles_pedido.precio_unitario * detalles_pedido.cantidad) as monto_total, true as es_combo')
+                ->get()
+                ->toBase();
+
+            $topProductos = $prods->merge($combos)
+                ->sortByDesc('monto_total')
+                ->take(15)
+                ->values()
+                ->toArray();
+        }
+
+        return [
+            'financiero' => [
+                'ventas_brutas' => $ventasBrutas,
+                'total_descuentos' => $totalDescuentos,
+                'ventas_netas' => $ventasNetas,
+                'ventas_efectivo' => $ventasEfectivo,
+                'ventas_tarjeta' => $ventasTarjeta,
+                'cantidad_pedidos' => $cantidadPedidos,
+                'ticket_promedio' => $cantidadPedidos > 0 ? round($ventasNetas / $cantidadPedidos, 2) : 0.0,
+                'pedidos_anulados' => 0,
+                'sesiones_cerradas' => $sesion->fecha_cierre !== null ? 1 : 0,
+                'total_fondo_inicial' => $fondoInicial,
+                'total_gastos' => $totalGastos,
+                'total_efectivo_esperado' => $esperado,
+                'total_efectivo_contado' => $contado,
+                'total_diferencia' => $diferencia,
+                'efectivo_neto_periodo' => round($ventasEfectivo - $totalGastos, 2),
+                'efectivo_mas_caja' => round($fondoInicial + $ventasEfectivo - $totalGastos, 2),
+                'gastos' => $gastos,
+            ],
+            'metodos_pago' => $metodosPago,
+            'top_productos' => $topProductos,
         ];
     }
 

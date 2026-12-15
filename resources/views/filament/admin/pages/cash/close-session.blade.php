@@ -59,6 +59,20 @@
                             <small>Se restan del efectivo esperado al cerrar caja.</small>
                         </div>
 
+                        @if ($this->gastosRegistrados !== [])
+                            <div class="bw-cash-expenses-saved">
+                                <small>Ya reportados durante el turno:</small>
+                                <ul class="bw-cash-expenses-list">
+                                    @foreach ($this->gastosRegistrados as $saved)
+                                        <li wire:key="saved-gasto-{{ $saved['id'] }}" class="bw-cash-expense-item">
+                                            <span>{{ $saved['concepto'] }} <small>({{ $saved['hora'] }} · {{ $saved['usuario'] }})</small></span>
+                                            <strong>-{{ $this->money($saved['monto']) }}</strong>
+                                        </li>
+                                    @endforeach
+                                </ul>
+                            </div>
+                        @endif
+
                         @if ($gastoError)
                             <div class="bw-pos-feedback is-error" role="alert">{{ $gastoError }}</div>
                         @endif
@@ -128,16 +142,23 @@
                             </label>
                         @endif
 
-                        <button
-                            type="submit"
-                            wire:confirm="¿Seguro que quieres cerrar el turno? Se cerrará tu sesión."
-                            wire:loading.attr="disabled"
-                            class="bw-pos-primary-button"
-                        >
-                            <span wire:loading.remove>Firmar y cerrar turno</span>
-                            <span wire:loading>Cerrando turno…</span>
-                            <x-heroicon-o-check class="h-5 w-5" />
-                        </button>
+                        <div class="bw-cash-closing-actions">
+                            <a href="{{ $this->dailyPdfUrl }}" target="_blank" rel="noopener" class="bw-pos-secondary-button bw-cash-pdf-btn">
+                                <x-heroicon-o-document-arrow-down class="h-5 w-5" />
+                                <span>Descargar PDF de venta diaria</span>
+                            </a>
+
+                            <button
+                                type="submit"
+                                wire:confirm="¿Seguro que quieres cerrar el turno? Se cerrará tu sesión."
+                                wire:loading.attr="disabled"
+                                class="bw-pos-primary-button"
+                            >
+                                <span wire:loading.remove>Firmar y cerrar turno</span>
+                                <span wire:loading>Cerrando turno…</span>
+                                <x-heroicon-o-check class="h-5 w-5" />
+                            </button>
+                        </div>
                     </form>
                 @else
                     <div class="bw-pos-read-only-state">
