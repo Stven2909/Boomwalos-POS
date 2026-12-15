@@ -62,10 +62,8 @@ class RenderSalesReportTicket
         $lines[] = $this->row('Ventas brutas:', $this->money((float) ($financiero['ventas_brutas'] ?? 0)));
         $lines[] = $this->row('Descuentos aplicados:', '-'.$this->money((float) ($financiero['total_descuentos'] ?? 0)));
         $lines[] = $this->row('VENTAS NETAS:', $this->money((float) ($financiero['ventas_netas'] ?? 0)));
-        if ((float) ($financiero['total_propinas'] ?? 0) > 0) {
-            $lines[] = $this->row('(+) Propinas:', '+'.$this->money((float) $financiero['total_propinas']));
-            $lines[] = $this->row('TOTAL COBRADO:', $this->money((float) ($financiero['total_cobrado'] ?? $financiero['ventas_netas'] ?? 0)));
-        }
+        $lines[] = $this->row('(+) Propinas:', '+'.$this->money((float) ($financiero['total_propinas'] ?? 0)));
+        $lines[] = $this->row('TOTAL COBRADO:', $this->money((float) ($financiero['total_cobrado'] ?? $financiero['ventas_netas'] ?? 0)));
         $lines[] = $sep;
         $lines[] = $this->row('  Efectivo:', $this->money((float) ($financiero['ventas_efectivo'] ?? 0)));
         $lines[] = $this->row('  Tarjeta:', $this->money((float) ($financiero['ventas_tarjeta'] ?? 0)));

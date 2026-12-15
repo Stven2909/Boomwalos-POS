@@ -27,6 +27,7 @@ use App\Models\GastoCaja;
 use App\Models\Impresora;
 use App\Models\Mesa;
 use App\Models\Pago;
+use App\Models\PortalSnapshotOutbox;
 use App\Models\Producto;
 use App\Models\SesionCaja;
 use App\Models\TrabajoImpresion;
@@ -636,6 +637,17 @@ class OperacionAvanzadaPosTest extends TestCase
         $this->assertEquals(1.60, $financiero['total_propinas']);
         $this->assertEquals(17.60, $financiero['total_cobrado']);
         $this->assertEquals(17.60, $financiero['ventas_efectivo']);
+        // Art. 49 Ley IVA: ticket_promedio mide ventas netas sin propina.
+        $this->assertEquals(16.00, $financiero['ticket_promedio']);
+
+        // Snapshot del portal también incluye subtotal, descuento y propina
+        $outboxPortal = PortalSnapshotOutbox::query()->latest('id')->first();
+        if ($outboxPortal !== null) {
+            $this->assertEquals('20.00', $outboxPortal->payload['subtotal']);
+            $this->assertEquals('4.00', $outboxPortal->payload['descuento']);
+            $this->assertEquals('1.60', $outboxPortal->payload['propina']);
+            $this->assertEquals('17.60', $outboxPortal->payload['total']);
+        }
 
         // Corte de caja incluye línea informativa de propinas
         $sesionCerrada = app(CierreCajaService::class)->cerrar($this->sesion, '67.60', $this->admin);

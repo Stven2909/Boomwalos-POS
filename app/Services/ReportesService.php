@@ -85,6 +85,7 @@ class ReportesService
             'total_ventas' => $total,
             'total_cobrado' => round($total + $totalPropinas, 2),
             'cantidad_pedidos' => $cantidad,
+            // Intencional (Art. 49 Ley IVA): ticket_promedio mide ventas netas sin propina.
             'ticket_promedio' => $cantidad > 0 ? round($total / $cantidad, 2) : 0.0,
         ];
     }

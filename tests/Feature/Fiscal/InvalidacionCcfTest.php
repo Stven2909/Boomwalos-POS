@@ -359,6 +359,54 @@ class InvalidacionCcfTest extends TestCase
         $this->assertFalse($auditoria->payload['portal_reasignado']);
     }
 
+    public function test_invalidacion_01_a_03_conserva_propina_desde_cola_payload_envio(): void
+    {
+        Queue::fake();
+
+        $venta = $this->crearVentaSellada('01');
+        $payloadOriginal = $venta->cola->payload_envio;
+        $payloadOriginal['propina'] = 1.60;
+        $venta->cola->update(['payload_envio' => $payloadOriginal]);
+
+        $uuidCcf = '55555555-5555-4555-8555-555555555555';
+        $payloadCcfCapturado = null;
+
+        Http::fake(function (Request $request) use ($uuidCcf, &$payloadCcfCapturado) {
+            if ($request->method() === 'POST' && str_contains($request->url(), '/eventos')) {
+                return Http::response(['tipoEvento' => 'INVALIDACION', 'estadoFiscal' => 'SEALED'], 202);
+            }
+            if (str_contains($request->url(), '/pos/emitir')) {
+                $payloadCcfCapturado = json_decode($request->body(), true);
+
+                return Http::response([
+                    'codigoGeneracion' => $uuidCcf,
+                    'numeroControl' => 'DTE-03-M001P001-000000000000004',
+                    'selloRecepcion' => str_repeat('F', 40),
+                    'estadoFiscal' => 'SEALED',
+                ], 200);
+            }
+            if (str_contains($request->url(), '/reasignar')) {
+                return Http::response(['reasignado' => true], 200);
+            }
+
+            return Http::response([], 404);
+        });
+
+        $actualizada = app(InvalidacionCcfService::class)->invalidarYReemitirCcf(
+            $venta->fresh(['cola', 'pedido']),
+            $this->datosInvalidacionValidos(),
+            $this->datosCcfValidos(),
+            $this->admin,
+            maxPollAttempts: 2,
+            pollSleepMs: 0,
+        );
+
+        $this->assertSame($uuidCcf, $actualizada->codigo_generacion);
+        $this->assertNotNull($payloadCcfCapturado);
+        $this->assertSame('03', $payloadCcfCapturado['tipoDte']);
+        $this->assertEquals(1.60, (float) ($payloadCcfCapturado['propina'] ?? 0));
+    }
+
     public function test_si_sondeo_agota_intentos_o_rechaza_nunca_emite_ccf(): void
     {
         Queue::fake();
