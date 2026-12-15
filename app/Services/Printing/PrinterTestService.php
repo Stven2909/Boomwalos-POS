@@ -36,8 +36,8 @@ class PrinterTestService
 
         $printer->selectPrintMode(Printer::MODE_FONT_A);
         $printer->text("{$impresora->nombre}\n");
-        $printer->text($impresora->direccionConexion() . "\n");
-        $printer->text(now()->format('d/m/Y H:i:s') . "\n");
+        $printer->text($impresora->direccionConexion()."\n");
+        $printer->text(now()->format('d/m/Y H:i:s')."\n");
 
         $printer->setJustification(Printer::JUSTIFY_LEFT);
         $printer->feed();
@@ -66,9 +66,14 @@ class PrinterTestService
             throw new \RuntimeException('Esta impresora está configurada en "Sin sonido".');
         }
 
-        $printer = new Printer($this->connectorFactory->create($impresora));
-        $this->beeper->sonar($printer, $impresora);
-        $printer->close();
+        $comando = $impresora->comandoSonido();
+        $connector = $this->connectorFactory->create($impresora);
+
+        try {
+            $connector->write($comando);
+        } finally {
+            $connector->finalize();
+        }
 
         $impresora->update(['ultima_conexion_exitosa_at' => now()]);
     }

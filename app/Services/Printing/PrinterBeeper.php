@@ -26,7 +26,8 @@ class PrinterBeeper
         }
 
         try {
-            $printer->textRaw($comando);
+            $printer->getPrintBuffer()?->flush();
+            $printer->getPrintConnector()->write($comando);
         } catch (\Throwable $e) {
             Log::warning("No se pudo enviar el sonido a la impresora #{$impresora->getKey()}: {$e->getMessage()}");
         }
