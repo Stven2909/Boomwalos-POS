@@ -16,6 +16,7 @@ class SesionCaja extends Model
         'total_efectivo',
         'total_tarjeta',
         'total_ventas',
+        'total_gastos',
         'efectivo_esperado',
         'efectivo_contado',
         'diferencia',
@@ -30,6 +31,7 @@ class SesionCaja extends Model
             'total_efectivo' => 'decimal:2',
             'total_tarjeta' => 'decimal:2',
             'total_ventas' => 'decimal:2',
+            'total_gastos' => 'decimal:2',
             'efectivo_esperado' => 'decimal:2',
             'efectivo_contado' => 'decimal:2',
             'diferencia' => 'decimal:2',
@@ -46,6 +48,11 @@ class SesionCaja extends Model
     public function pagos(): HasMany
     {
         return $this->hasMany(Pago::class);
+    }
+
+    public function gastos(): HasMany
+    {
+        return $this->hasMany(GastoCaja::class);
     }
 
     public function usuarioApertura(): BelongsTo

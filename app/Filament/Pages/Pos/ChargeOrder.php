@@ -13,6 +13,7 @@ use App\Models\Pedido;
 use App\Services\CobroService;
 use App\Services\ConfiguracionService;
 use App\Services\Orders\OrderLinePresenter;
+use App\Services\PedidoService;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Validation\ValidationException;
 
@@ -52,6 +53,16 @@ class ChargeOrder extends PosPage
     public string $identificacionNombre = '';
 
     public string $identificacionDocumento = '';
+
+    public bool $descuentoModalOpen = false;
+
+    public string $descuentoTipo = 'PORCENTAJE';
+
+    public string $descuentoValor = '';
+
+    public string $descuentoMotivo = '';
+
+    public ?string $descuentoModalError = null;
 
     public ?string $feedback = null;
 
@@ -159,6 +170,82 @@ class ChargeOrder extends PosPage
     {
         $this->ccfModalOpen = false;
         $this->ccfModalError = null;
+    }
+
+    public function abrirModalDescuento(): void
+    {
+        $this->descuentoTipo = (string) ($this->pedido->descuento_tipo ?: 'PORCENTAJE');
+        $this->descuentoValor = (float) ($this->pedido->descuento_valor ?? 0) > 0
+            ? rtrim(rtrim(number_format((float) $this->pedido->descuento_valor, 2, '.', ''), '0'), '.')
+            : '';
+        $this->descuentoMotivo = (string) ($this->pedido->descuento_motivo ?? '');
+        $this->descuentoModalError = null;
+        $this->descuentoModalOpen = true;
+    }
+
+    public function cerrarModalDescuento(): void
+    {
+        $this->descuentoModalOpen = false;
+        $this->descuentoModalError = null;
+    }
+
+    public function elegirPorcentajeRapido(string $porcentaje): void
+    {
+        $this->descuentoTipo = 'PORCENTAJE';
+        $this->descuentoValor = $porcentaje;
+        $this->descuentoModalError = null;
+    }
+
+    public function elegirMotivoDescuento(string $motivo): void
+    {
+        $this->descuentoMotivo = $motivo;
+        $this->descuentoModalError = null;
+    }
+
+    public function aplicarDescuento(): void
+    {
+        if (! is_numeric($this->descuentoValor)) {
+            $this->descuentoModalError = 'Ingresa un valor numérico válido para el descuento.';
+
+            return;
+        }
+
+        try {
+            $this->pedido = app(PedidoService::class)->applyDiscount(
+                $this->pedido,
+                $this->descuentoTipo,
+                (float) $this->descuentoValor,
+                $this->descuentoMotivo,
+                auth()->user(),
+            );
+            $this->refreshPedido();
+            if ($this->metodoPago === MetodoPago::TARJETA->value) {
+                $this->montoRecibido = number_format($this->total, 2, '.', '');
+            }
+            $this->descuentoModalOpen = false;
+            $this->descuentoModalError = null;
+            $this->feedback = null;
+        } catch (ValidationException $exception) {
+            $this->descuentoModalError = collect($exception->errors())->flatten()->first() ?? 'No se pudo aplicar el descuento.';
+        } catch (\Throwable $exception) {
+            $this->descuentoModalError = $exception->getMessage();
+        }
+    }
+
+    public function quitarDescuento(): void
+    {
+        try {
+            $this->pedido = app(PedidoService::class)->clearDiscount($this->pedido, auth()->user());
+            $this->refreshPedido();
+            if ($this->metodoPago === MetodoPago::TARJETA->value) {
+                $this->montoRecibido = number_format($this->total, 2, '.', '');
+            }
+            $this->descuentoModalOpen = false;
+            $this->descuentoModalError = null;
+            $this->feedback = null;
+        } catch (\Throwable $exception) {
+            $this->feedback = $exception->getMessage();
+        }
     }
 
     public function guardarDatosCcf(): void
@@ -427,11 +514,21 @@ class ChargeOrder extends PosPage
             ->values();
     }
 
+    public function getSubtotalProperty(): float
+    {
+        return round((float) $this->activeDetails->sum(
+            fn ($detalle): float => (float) $detalle->precio_unitario * (int) $detalle->cantidad,
+        ), 2);
+    }
+
+    public function getDescuentoMontoProperty(): float
+    {
+        return $this->pedido->descuentoMonto();
+    }
+
     public function getTotalProperty(): float
     {
-        return (float) $this->activeDetails->sum(
-            fn ($detalle): float => (float) $detalle->precio_unitario * (int) $detalle->cantidad,
-        );
+        return round(max(0.0, $this->subtotal - $this->descuentoMonto), 2);
     }
 
     public function getChangeProperty(): float

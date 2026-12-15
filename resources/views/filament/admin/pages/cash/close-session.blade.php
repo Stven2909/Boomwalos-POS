@@ -43,10 +43,66 @@
                         <strong>{{ $this->money($this->resumen['total_ventas']) }}</strong>
                     </div>
                     <div class="bw-cash-summary-row">
+                        <span>Gastos del día (salidas de caja)</span>
+                        <strong>-{{ $this->money($this->resumen['total_gastos'] ?? '0.00') }}</strong>
+                    </div>
+                    <div class="bw-cash-summary-row">
                         <span>Efectivo esperado (sistema)</span>
                         <strong>{{ $this->money($this->efectivoEsperado) }}</strong>
                     </div>
                     </div>
+
+                    <!-- APARTADO DE GASTOS AL CIERRE DEL DÍA -->
+                    <section class="bw-cash-expenses-box" aria-label="Gastos del día al cierre">
+                        <div class="bw-cash-expenses-header">
+                            <strong>Gastos del día (opcional)</strong>
+                            <small>Se restan del efectivo esperado al cerrar caja.</small>
+                        </div>
+
+                        @if ($gastoError)
+                            <div class="bw-pos-feedback is-error" role="alert">{{ $gastoError }}</div>
+                        @endif
+
+                        <div class="bw-cash-expenses-inputs">
+                            <input
+                                type="text"
+                                wire:model="nuevoGastoConcepto"
+                                maxlength="150"
+                                placeholder="Concepto (ej. Hielo, Gas, Insumos)"
+                                class="bw-pos-compact-input"
+                                aria-label="Concepto del gasto"
+                            >
+                            <input
+                                type="number"
+                                step="0.01"
+                                min="0.01"
+                                wire:model="nuevoGastoMonto"
+                                placeholder="Monto ($)"
+                                class="bw-pos-compact-input bw-cash-expense-amount"
+                                aria-label="Monto del gasto"
+                            >
+                            <button type="button" wire:click="agregarGasto" class="bw-pos-email-btn is-primary">
+                                <x-heroicon-o-plus class="h-4 w-4" aria-hidden="true" />
+                                <span>Agregar</span>
+                            </button>
+                        </div>
+
+                        @if ($gastos !== [])
+                            <ul class="bw-cash-expenses-list">
+                                @foreach ($gastos as $idx => $gasto)
+                                    <li wire:key="gasto-{{ $idx }}" class="bw-cash-expense-item">
+                                        <span>{{ $gasto['concepto'] }}</span>
+                                        <div>
+                                            <strong>-{{ $this->money($gasto['monto']) }}</strong>
+                                            <button type="button" wire:click="quitarGasto({{ $idx }})" class="bw-pos-email-btn is-clear" aria-label="Quitar gasto {{ $gasto['concepto'] }}">
+                                                Quitar
+                                            </button>
+                                        </div>
+                                    </li>
+                                @endforeach
+                            </ul>
+                        @endif
+                    </section>
 
                     <form wire:submit="closeSession" class="bw-cash-opening-form">
                         <label for="efectivoContado">Efectivo contado</label>

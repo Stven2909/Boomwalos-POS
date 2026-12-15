@@ -816,33 +816,228 @@ class PedidoService
         });
     }
 
-    public function cancelSentLine(DetallePedido $detalle, User $actor, string $motivo = 'Anulación desde Punto de Venta'): void
+    public function cancelSentLine(DetallePedido $detalle, User $actor, string $motivo = 'Anulación desde Punto de Venta'): ?TrabajoImpresion
     {
-        if (! $actor->can('cancelar_pedido')) {
-            throw new AuthorizationException('No tienes permiso para anular productos enviados a cocina.');
+        return $this->adjustSentLine($detalle, (int) $detalle->cantidad, $actor, $motivo);
+    }
+
+    /**
+     * Permite reducir unidades (-1) o anular por completo una línea ya enviada a
+     * comanda mientras el pedido sigue ABIERTO. Al pasar a cobro (PENDIENTE_COBRO)
+     * o cerrarse, se bloquea cualquier edición/eliminación. Emite un aviso de
+     * anulación a la impresora del área correspondiente (cocina/bar/pupusas).
+     */
+    public function adjustSentLine(
+        DetallePedido $detalle,
+        int $cantidadQuitar,
+        User $actor,
+        string $motivo,
+    ): ?TrabajoImpresion {
+        if (! $actor->can('crear_pedido') && ! $actor->can('cancelar_pedido')) {
+            throw new AuthorizationException('No tienes permiso para modificar productos enviados a cocina.');
         }
 
-        DB::transaction(function () use ($detalle, $actor, $motivo): void {
-            $detalle = DetallePedido::query()->lockForUpdate()->findOrFail($detalle->getKey());
+        $motivoLimpio = trim($motivo);
+        if (mb_strlen($motivoLimpio) < 3) {
+            throw ValidationException::withMessages([
+                'motivo' => 'Ingresa el motivo para quitar o modificar este producto (mínimo 3 caracteres).',
+            ]);
+        }
 
-            if ($detalle->tanda_id === null || ! $detalle->isActive()) {
+        if ($cantidadQuitar < 1) {
+            throw ValidationException::withMessages([
+                'cantidad' => 'La cantidad a quitar debe ser al menos 1.',
+            ]);
+        }
+
+        $job = DB::transaction(function () use ($detalle, $cantidadQuitar, $actor, $motivoLimpio): TrabajoImpresion {
+            $detalle = DetallePedido::query()
+                ->with(['producto.categoria.parent', 'combo'])
+                ->lockForUpdate()
+                ->findOrFail($detalle->getKey());
+
+            $pedido = Pedido::query()
+                ->lockForUpdate()
+                ->findOrFail($detalle->pedido_id);
+
+            if ($pedido->estado_comercial !== EstadoComercialPedido::ABIERTO) {
                 throw ValidationException::withMessages([
-                    'detalle' => 'Solo puedes anular productos que ya fueron enviados a cocina.',
+                    'pedido' => 'No puedes editar ni eliminar productos porque el pedido ya pasó a cobro o fue cerrado.',
                 ]);
             }
 
-            $detalle->update([
-                'estado_linea' => EstadoLineaPedido::CANCELADA,
-                'cancelada_por_id' => $actor->getKey(),
-                'cancelada_at' => now(),
-                'motivo_cancelacion' => $motivo,
+            if ($detalle->tanda_id === null || ! $detalle->isActive()) {
+                throw ValidationException::withMessages([
+                    'detalle' => 'Solo puedes anular o reducir productos activos que ya fueron enviados a cocina.',
+                ]);
+            }
+
+            $cantidadOriginal = (int) $detalle->cantidad;
+            $anulada = min($cantidadQuitar, $cantidadOriginal);
+            $restante = $cantidadOriginal - $anulada;
+
+            if ($restante <= 0) {
+                $detalle->update([
+                    'estado_linea' => EstadoLineaPedido::CANCELADA,
+                    'cancelada_por_id' => $actor->getKey(),
+                    'cancelada_at' => now(),
+                    'motivo_cancelacion' => $motivoLimpio,
+                ]);
+            } else {
+                $detalle->update([
+                    'cantidad' => $restante,
+                ]);
+            }
+
+            $job = $this->comandaDispatcher->dispatchCancellation(
+                $pedido,
+                $detalle,
+                $anulada,
+                $motivoLimpio,
+                $actor,
+            );
+
+            $this->audit($pedido, $actor, $restante <= 0 ? 'detalle_pedido_anulado' : 'detalle_pedido_reducido', [
+                'detalle_id' => $detalle->getKey(),
+                'producto' => $detalle->combo?->nombre ?? $detalle->producto?->nombre,
+                'cantidad_anulada' => $anulada,
+                'cantidad_restante' => $restante,
+                'motivo' => $motivoLimpio,
+                'trabajo_anulacion_id' => $job->getKey(),
             ]);
 
-            $pedido = $detalle->pedido()->firstOrFail();
-            $this->audit($pedido, $actor, 'detalle_pedido_anulado', [
-                'detalle_id' => $detalle->getKey(),
-                'motivo' => $motivo,
+            return $job;
+        });
+
+        if ($job->estado === EstadoImpresion::PENDIENTE) {
+            ProcessPrintJob::dispatch($job->getKey())->afterCommit();
+        }
+
+        return $job;
+    }
+
+    /**
+     * Aplica un descuento a todo el pedido (por porcentaje o monto fijo) con motivo
+     * obligatorio. Permitido mientras el pedido no haya sido cobrado ni cerrado.
+     */
+    public function applyDiscount(
+        Pedido $pedido,
+        string $tipo,
+        float $valor,
+        string $motivo,
+        User $actor,
+    ): Pedido {
+        if (! $actor->can('crear_pedido') && ! $actor->can('cobrar_pedido')) {
+            throw new AuthorizationException('No tienes permiso para aplicar descuentos.');
+        }
+
+        $tipoNorm = strtoupper(trim($tipo));
+        if (! in_array($tipoNorm, ['PORCENTAJE', 'MONTO'], true)) {
+            throw ValidationException::withMessages([
+                'descuento' => 'Tipo de descuento no válido. Usa PORCENTAJE o MONTO.',
             ]);
+        }
+
+        $motivoLimpio = trim($motivo);
+        if (mb_strlen($motivoLimpio) < 3) {
+            throw ValidationException::withMessages([
+                'descuento_motivo' => 'Ingresa el motivo del descuento (mínimo 3 caracteres).',
+            ]);
+        }
+
+        if ($valor <= 0) {
+            throw ValidationException::withMessages([
+                'descuento_valor' => 'El valor del descuento debe ser mayor a 0.',
+            ]);
+        }
+
+        if ($tipoNorm === 'PORCENTAJE' && $valor > 100) {
+            throw ValidationException::withMessages([
+                'descuento_valor' => 'El porcentaje de descuento no puede superar el 100%.',
+            ]);
+        }
+
+        return DB::transaction(function () use ($pedido, $tipoNorm, $valor, $motivoLimpio, $actor): Pedido {
+            $pedido = Pedido::query()
+                ->where('establecimiento_id', $this->establishmentId())
+                ->lockForUpdate()
+                ->findOrFail($pedido->getKey());
+
+            if (! $pedido->isUnpaid()) {
+                throw ValidationException::withMessages([
+                    'descuento' => 'No puedes aplicar descuento a un pedido ya cobrado o cerrado.',
+                ]);
+            }
+
+            $subtotal = $pedido->subtotal();
+            if ($subtotal <= 0.0) {
+                throw ValidationException::withMessages([
+                    'descuento' => 'Agrega productos antes de aplicar un descuento.',
+                ]);
+            }
+
+            if ($tipoNorm === 'MONTO' && round($valor, 2) > $subtotal) {
+                throw ValidationException::withMessages([
+                    'descuento_valor' => 'El descuento no puede superar el subtotal del pedido ($'.number_format($subtotal, 2).').',
+                ]);
+            }
+
+            $monto = $tipoNorm === 'PORCENTAJE'
+                ? round($subtotal * ($valor / 100.0), 2)
+                : round($valor, 2);
+
+            $pedido->update([
+                'descuento_tipo' => $tipoNorm,
+                'descuento_valor' => round($valor, 2),
+                'descuento_monto' => min($subtotal, $monto),
+                'descuento_motivo' => $motivoLimpio,
+                'descuento_aplicado_por_id' => $actor->getKey(),
+            ]);
+
+            $this->audit($pedido, $actor, 'pedido_descuento_aplicado', [
+                'tipo' => $tipoNorm,
+                'valor' => round($valor, 2),
+                'monto' => min($subtotal, $monto),
+                'subtotal' => $subtotal,
+                'total_neto' => round(max(0.0, $subtotal - min($subtotal, $monto)), 2),
+                'motivo' => $motivoLimpio,
+            ]);
+
+            return $pedido->fresh(['mesa', 'detalles.producto', 'detalles.combo', 'detalles.tanda']);
+        });
+    }
+
+    public function clearDiscount(Pedido $pedido, User $actor): Pedido
+    {
+        if (! $actor->can('crear_pedido') && ! $actor->can('cobrar_pedido')) {
+            throw new AuthorizationException('No tienes permiso para quitar descuentos.');
+        }
+
+        return DB::transaction(function () use ($pedido, $actor): Pedido {
+            $pedido = Pedido::query()
+                ->where('establecimiento_id', $this->establishmentId())
+                ->lockForUpdate()
+                ->findOrFail($pedido->getKey());
+
+            if (! $pedido->isUnpaid()) {
+                throw ValidationException::withMessages([
+                    'descuento' => 'No puedes quitar el descuento de un pedido ya cobrado o cerrado.',
+                ]);
+            }
+
+            if ($pedido->descuento_tipo !== null || (float) $pedido->descuento_monto > 0) {
+                $pedido->update([
+                    'descuento_tipo' => null,
+                    'descuento_valor' => 0,
+                    'descuento_monto' => 0,
+                    'descuento_motivo' => null,
+                    'descuento_aplicado_por_id' => null,
+                ]);
+
+                $this->audit($pedido, $actor, 'pedido_descuento_removido', []);
+            }
+
+            return $pedido->fresh(['mesa', 'detalles.producto', 'detalles.combo', 'detalles.tanda']);
         });
     }
 

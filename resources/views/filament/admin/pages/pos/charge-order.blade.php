@@ -232,9 +232,37 @@
             </section>
 
             <aside class="bw-pos-charge-panel" aria-labelledby="payment-title">
+                @if ($this->descuentoMonto > 0)
+                    <div class="bw-pos-discount-summary">
+                        <div class="bw-pos-discount-row">
+                            <span>Subtotal</span>
+                            <span>{{ $this->money($this->subtotal) }}</span>
+                        </div>
+                        <div class="bw-pos-discount-row is-discount">
+                            <span>Descuento ({{ $pedido->descuentoLabel() }})</span>
+                            <strong>-{{ $this->money($this->descuentoMonto) }}</strong>
+                        </div>
+                        @if (filled($pedido->descuento_motivo))
+                            <small class="bw-pos-discount-reason">{{ $pedido->descuento_motivo }}</small>
+                        @endif
+                    </div>
+                @endif
+
                 <div class="bw-pos-charge-total">
                     <span>Total</span>
                     <strong>{{ $this->money($this->total) }}</strong>
+                </div>
+
+                <div class="bw-pos-discount-trigger-row">
+                    <button type="button" wire:click="abrirModalDescuento" class="bw-pos-email-btn">
+                        <x-heroicon-o-tag class="h-4 w-4" aria-hidden="true" />
+                        <span>{{ $this->descuentoMonto > 0 ? 'Editar descuento' : 'Aplicar descuento' }}</span>
+                    </button>
+                    @if ($this->descuentoMonto > 0)
+                        <button type="button" wire:click="quitarDescuento" class="bw-pos-email-btn is-clear">
+                            Quitar
+                        </button>
+                    @endif
                 </div>
 
                 @if ($feedback)
@@ -501,6 +529,89 @@
                         <button type="button" wire:click="guardarDatosCcf" class="bw-pos-primary-button">
                             <x-heroicon-o-check class="h-5 w-5" />
                             <span>Usar datos CCF</span>
+                        </button>
+                    </footer>
+                </section>
+            </div>
+        @endif
+
+        <!-- MODAL DESCUENTO A TODO EL PEDIDO -->
+        @if ($descuentoModalOpen)
+            <div class="bw-pos-combo-modal" role="dialog" aria-modal="true" aria-labelledby="discount-modal-title">
+                <button type="button" class="bw-pos-combo-backdrop" wire:click="cerrarModalDescuento" aria-label="Cerrar"></button>
+                <section class="bw-pos-numpad-dialog bw-pos-customer-dialog">
+                    <header class="bw-pos-numpad-dialog-header">
+                        <div>
+                            <span class="bw-pos-step-label">DESCUENTO AL PEDIDO</span>
+                            <h2 id="discount-modal-title">Aplicar descuento</h2>
+                            <p>Subtotal actual: <strong>{{ $this->money($this->subtotal) }}</strong> · Se reflejará en el comprobante y en Hacienda.</p>
+                        </div>
+                        <button type="button" wire:click="cerrarModalDescuento" class="bw-pos-dialog-close" aria-label="Cerrar">
+                            <x-heroicon-o-x-mark class="h-6 w-6" />
+                        </button>
+                    </header>
+
+                    @if ($descuentoModalError)
+                        <div class="bw-pos-feedback is-error" role="alert">{{ $descuentoModalError }}</div>
+                    @endif
+
+                    <div class="bw-pos-dte-toggle" style="margin-top: 10px;" role="radiogroup" aria-label="Tipo de descuento">
+                        <button type="button" wire:click="$set('descuentoTipo', 'PORCENTAJE')" class="bw-pos-dte-option {{ $descuentoTipo === 'PORCENTAJE' ? 'is-selected' : '' }}">
+                            Porcentaje (%)
+                        </button>
+                        <button type="button" wire:click="$set('descuentoTipo', 'MONTO')" class="bw-pos-dte-option {{ $descuentoTipo === 'MONTO' ? 'is-selected' : '' }}">
+                            Monto fijo ({{ $this->simboloMoneda }})
+                        </button>
+                    </div>
+
+                    @if ($descuentoTipo === 'PORCENTAJE')
+                        <div class="bw-pos-quick-reasons" aria-label="Porcentajes rápidos">
+                            @foreach (['5', '10', '15', '20', '25', '50'] as $pct)
+                                <button type="button" wire:click="elegirPorcentajeRapido('{{ $pct }}')" class="bw-pos-email-btn {{ $descuentoValor === $pct ? 'is-primary' : '' }}">
+                                    {{ $pct }}%
+                                </button>
+                            @endforeach
+                        </div>
+                    @endif
+
+                    <div class="bw-pos-ccf-form-grid">
+                        <label class="bw-pos-ccf-field">
+                            <span>{{ $descuentoTipo === 'PORCENTAJE' ? 'Porcentaje (%)' : 'Monto (' . $this->simboloMoneda . ')' }} *</span>
+                            <input
+                                type="number"
+                                step="0.01"
+                                min="0.01"
+                                max="{{ $descuentoTipo === 'PORCENTAJE' ? '100' : $this->subtotal }}"
+                                wire:model="descuentoValor"
+                                placeholder="{{ $descuentoTipo === 'PORCENTAJE' ? 'Ej: 20' : 'Ej: 5.00' }}"
+                                class="bw-pos-compact-input"
+                            >
+                        </label>
+                        <label class="bw-pos-ccf-field">
+                            <span>Motivo obligatorio *</span>
+                            <input
+                                type="text"
+                                wire:model="descuentoMotivo"
+                                maxlength="150"
+                                placeholder="Ej: Autorizado por jefe"
+                                class="bw-pos-compact-input"
+                            >
+                        </label>
+                    </div>
+
+                    <div class="bw-pos-quick-reasons" aria-label="Motivos rápidos de descuento">
+                        @foreach (['Autorizado por jefe', 'Cortesía familiar', 'Cliente frecuente', 'Promoción del día'] as $motivoChip)
+                            <button type="button" wire:click="elegirMotivoDescuento('{{ $motivoChip }}')" class="bw-pos-email-btn {{ $descuentoMotivo === $motivoChip ? 'is-primary' : '' }}">
+                                {{ $motivoChip }}
+                            </button>
+                        @endforeach
+                    </div>
+
+                    <footer class="bw-pos-numpad-dialog-footer bw-pos-customer-footer">
+                        <button type="button" wire:click="cerrarModalDescuento" class="bw-pos-secondary-button">Cancelar</button>
+                        <button type="button" wire:click="aplicarDescuento" class="bw-pos-primary-button">
+                            <x-heroicon-o-check class="h-5 w-5" />
+                            <span>Aplicar descuento</span>
                         </button>
                     </footer>
                 </section>

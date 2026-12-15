@@ -180,9 +180,16 @@ class CobroService
             $this->validateCard($tarjeta);
         }
 
-        $total = round((float) $detalles->sum(
+        $subtotal = round((float) $detalles->sum(
             fn ($detalle): float => (float) $detalle->precio_unitario * (int) $detalle->cantidad,
         ), 2);
+        $pedido->setRelation('detalles', $detalles);
+        $descuentoMonto = $pedido->descuentoMonto();
+        $total = round(max(0.0, $subtotal - $descuentoMonto), 2);
+
+        if ((float) $pedido->descuento_monto !== $descuentoMonto) {
+            $pedido->update(['descuento_monto' => $descuentoMonto]);
+        }
 
         $fiscalContext = $this->resolveAndValidateFiscalData($pedido, $total, $datosFiscales);
 
@@ -206,6 +213,9 @@ class CobroService
         $this->audit($pedido, $actor, 'pedido_cobrado', [
             'pago_id' => $pago->getKey(),
             'metodo_pago' => $metodo->value,
+            'subtotal' => $subtotal,
+            'descuento_monto' => $descuentoMonto,
+            'descuento_motivo' => $pedido->descuento_motivo,
             'total' => $total,
             'monto_recibido' => $recibido,
             'cambio_devuelto' => $cambio,

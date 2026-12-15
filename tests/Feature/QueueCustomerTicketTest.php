@@ -187,7 +187,7 @@ class QueueCustomerTicketTest extends TestCase
             ->where('tipo_trabajo', 'TICKET')
             ->value('contenido');
 
-        $this->assertStringContainsString('Emisor: INVERSIONES TICAS S. A. DE C. V.', $contenido);
+        $this->assertStringContainsString('INVERSIONES TICAS S. A. DE C. V.', $contenido);
         $this->assertStringContainsString('NIT: 06141601141064', $contenido);
         $this->assertStringContainsString('Transmisión: Previa / Normal', $contenido);
         $this->assertStringContainsString('Se enviará a: cliente@example.com', $contenido);

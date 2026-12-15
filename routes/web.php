@@ -1,8 +1,9 @@
 <?php
 
-use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\EstablishmentContextController;
+use App\Http\Controllers\Informes\SalesReportPdfController;
 use App\Http\Controllers\Printing\TicketPdfController;
+use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
     return redirect()->to('/admin/login');
@@ -22,4 +23,6 @@ Route::middleware('auth')->group(function () {
         ->name('impresion.trabajo.pdf');
     Route::get('/admin/impresion/prueba/{impresora}/pdf', [TicketPdfController::class, 'verPruebaPdf'])
         ->name('impresion.prueba.pdf');
+    Route::get('/admin/informes/ventas/comprobante-pdf', [SalesReportPdfController::class, 'download'])
+        ->name('informes.ventas.comprobante-pdf');
 });

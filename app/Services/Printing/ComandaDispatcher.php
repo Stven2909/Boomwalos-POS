@@ -11,7 +11,9 @@ use App\Models\DetallePedido;
 use App\Models\Impresora;
 use App\Models\Pedido;
 use App\Models\TrabajoImpresion;
+use App\Models\User;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 
 /**
  * Agrupa las líneas pendientes de un pedido por área de preparación y crea un
@@ -43,6 +45,62 @@ final class ComandaDispatcher
                 AreaPreparacion::from($areaValue),
             ))
             ->values();
+    }
+
+    /**
+     * Genera un ticket de aviso de anulación/reducción para el área de preparación
+     * correspondiente (cocina/bar/pupusas) cuando se modifica una línea ya enviada.
+     */
+    public function dispatchCancellation(
+        Pedido $pedido,
+        DetallePedido $detalle,
+        int $cantidadAnulada,
+        string $motivo,
+        User $actor,
+    ): TrabajoImpresion {
+        $detalle->loadMissing(['producto.categoria.parent', 'combo']);
+        $pedido->loadMissing('mesa');
+
+        $area = $this->areaFor($detalle);
+        $printer = Impresora::buscarPorArea(TipoImpresora::COMANDA, $area, $pedido->establecimiento_id);
+
+        $destino = $pedido->mesa
+            ? 'MESA '.$pedido->mesa->numero
+            : 'PARA LLEVAR';
+        $codigo = $pedido->codigoCortoLabel() ?: $pedido->numero_seguimiento;
+        $nombre = $detalle->combo?->nombre ?? $detalle->producto?->nombre ?? 'Producto';
+        $masa = data_get($detalle->configuracion_producto, 'masa.nombre');
+
+        $lineas = [
+            '*** ANULACION EN COCINA ***',
+            'AREA: '.mb_strtoupper($area->label()),
+            "{$destino} · {$codigo}",
+            'Fecha: '.now()->setTimezone('America/El_Salvador')->format('d/m/Y H:i'),
+            str_repeat('-', 32),
+            "CANCELAR: -{$cantidadAnulada} x {$nombre}",
+        ];
+
+        if (! $detalle->combo_id && $masa) {
+            $lineas[] = "  Masa: {$masa}";
+        }
+
+        $lineas[] = 'Motivo: '.trim($motivo);
+        $lineas[] = 'Por: '.($actor->nombre ?: $actor->usuario);
+        $lineas[] = str_repeat('-', 32);
+        $lineas[] = '*** NO PREPARAR ***';
+
+        $uid = hash('sha256', $pedido->getKey().'|ANULACION|'.$detalle->getKey().'|'.Str::uuid());
+
+        return TrabajoImpresion::create([
+            'impresora_id' => $printer?->getKey(),
+            'pedido_id' => $pedido->getKey(),
+            'tipo_trabajo' => TipoTrabajoImpresion::COMANDA,
+            'area' => $area,
+            'estado' => $printer ? EstadoImpresion::PENDIENTE : EstadoImpresion::ERROR,
+            'contenido' => implode("\n", $lineas)."\n",
+            'original_uid' => $uid,
+            'ultimo_error' => $printer ? null : "No hay impresora de comanda (área {$area->label()}) en esta sucursal.",
+        ]);
     }
 
     public function areaFor(DetallePedido $detalle): AreaPreparacion

@@ -73,6 +73,7 @@
                             <th>Cerró</th>
                             <th>Inicial</th>
                             <th>Ventas</th>
+                            <th>Gastos</th>
                             <th>Contado</th>
                             <th>Diferencia</th>
                             <th></th>
@@ -86,6 +87,7 @@
                                 <td>{{ $sesion['usuario_cierre']['nombre'] ?? '-' }}</td>
                                 <td>${{ number_format($sesion['monto_inicial'], 2) }}</td>
                                 <td class="font-semibold">${{ number_format($sesion['total_ventas'], 2) }}</td>
+                                <td class="text-red-500">-${{ number_format($sesion['total_gastos'] ?? 0, 2) }}</td>
                                 <td>${{ number_format($sesion['efectivo_contado'] ?? 0, 2) }}</td>
                                 <td>
                                     @php $diff = $sesion['diferencia'] ?? 0; @endphp

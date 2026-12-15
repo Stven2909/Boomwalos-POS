@@ -6833,3 +6833,287 @@ body:has(.bw-pos-order-page) {
     border-color: var(--bw-primary);
     background: #fff;
 }
+
+/* ============================================================
+ * Edicion de lineas enviadas a cocina, descuentos, gastos cierre
+ * e informes de ventas (Bloques A, B, C, D)
+ * ============================================================ */
+
+.bw-pos-quick-reasons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 8px;
+}
+
+.bw-pos-quick-reason-btn {
+    padding: 7px 12px;
+    border: 1px solid #d9d3dd;
+    border-radius: 999px;
+    background: #faf9fb;
+    color: #3f3a47;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.bw-pos-quick-reason-btn:hover,
+.bw-pos-quick-reason-btn.is-active {
+    border-color: var(--bw-primary);
+    background: var(--bw-secondary);
+    color: var(--bw-primary);
+}
+
+.bw-pos-discount-summary {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 8px 10px;
+    margin-bottom: 8px;
+    border: 1px dashed #fdba74;
+    border-radius: 10px;
+    background: #fff7ed;
+    font-size: 13px;
+}
+
+.bw-pos-discount-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    color: #57515c;
+}
+
+.bw-pos-discount-row--accent {
+    color: #b91c1c;
+    font-weight: 700;
+}
+
+.bw-pos-discount-trigger-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 8px 0;
+}
+
+.bw-pos-discount-btn {
+    flex: 1 1 auto;
+    min-height: 40px;
+    padding: 8px 12px;
+    border: 1.5px solid #fdba74;
+    border-radius: 10px;
+    background: #fff7ed;
+    color: #9a3412;
+    font-size: 13px;
+    font-weight: 750;
+    cursor: pointer;
+    transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.bw-pos-discount-btn:hover {
+    background: #ffedd5;
+    border-color: #f97316;
+}
+
+.bw-pos-discount-clear-btn {
+    min-height: 40px;
+    padding: 8px 12px;
+    border: 1px solid #fecaca;
+    border-radius: 10px;
+    background: #fef2f2;
+    color: #b91c1c;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.bw-pos-discount-presets {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 8px;
+}
+
+.bw-pos-discount-preset-btn {
+    min-height: 42px;
+    border: 1.5px solid #d9d3dd;
+    border-radius: 10px;
+    background: #ffffff;
+    color: #202027;
+    font-size: 14px;
+    font-weight: 800;
+    cursor: pointer;
+    transition: border-color 150ms ease, background-color 150ms ease, color 150ms ease;
+}
+
+.bw-pos-discount-preset-btn:hover,
+.bw-pos-discount-preset-btn.is-active {
+    border-color: var(--bw-primary);
+    background: var(--bw-secondary);
+    color: var(--bw-primary);
+}
+
+.bw-cash-expenses-box {
+    margin-top: 16px;
+    padding: 16px;
+    border: 1px solid #efe7ec;
+    border-radius: 12px;
+    background: #faf9fb;
+}
+
+.bw-cash-expenses-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+}
+
+.bw-cash-expenses-head h3 {
+    margin: 0;
+    color: #202027;
+    font-size: 15px;
+    font-weight: 800;
+}
+
+.bw-cash-expenses-total {
+    color: #b91c1c;
+    font-size: 14px;
+    font-weight: 800;
+}
+
+.bw-cash-expenses-inputs {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 130px auto;
+    gap: 8px;
+    align-items: center;
+}
+
+.bw-cash-expenses-inputs input {
+    min-height: 40px;
+    padding: 8px 10px;
+    border: 1.5px solid #d9d3dd;
+    border-radius: 8px;
+    background: #ffffff;
+    color: #202027;
+    font-size: 14px;
+}
+
+.bw-cash-expenses-add-btn {
+    min-height: 40px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 8px;
+    background: var(--bw-primary);
+    color: #ffffff;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.bw-cash-expenses-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 12px;
+}
+
+.bw-cash-expense-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 12px;
+    border: 1px solid #efe7ec;
+    border-radius: 8px;
+    background: #ffffff;
+    font-size: 13px;
+}
+
+.bw-cash-expense-remove {
+    border: 0;
+    background: transparent;
+    color: #b91c1c;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.bw-informe-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.bw-informe-presets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.bw-informe-preset-btn {
+    min-height: 38px;
+    padding: 6px 14px;
+    border: 1px solid #d9d3dd;
+    border-radius: 999px;
+    background: #ffffff;
+    color: #57515c;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: border-color 150ms ease, background-color 150ms ease, color 150ms ease;
+}
+
+.bw-informe-preset-btn:hover,
+.bw-informe-preset-btn.is-active {
+    border-color: var(--bw-primary);
+    background: var(--bw-primary);
+    color: #ffffff;
+}
+
+.bw-informe-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.bw-informe-action-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 40px;
+    padding: 8px 16px;
+    border-radius: 10px;
+    font-size: 13px;
+    font-weight: 750;
+    text-decoration: none;
+    cursor: pointer;
+    transition: opacity 150ms ease, transform 150ms ease;
+}
+
+.bw-informe-action-btn:hover {
+    opacity: 0.92;
+}
+
+.bw-informe-action-btn--pdf {
+    border: 0;
+    background: #9a3412;
+    color: #ffffff;
+}
+
+.bw-informe-action-btn--ticket {
+    border: 1.5px solid var(--bw-primary);
+    background: #ffffff;
+    color: var(--bw-primary);
+}
+
+@media (max-width: 768px) {
+    .bw-cash-expenses-inputs {
+        grid-template-columns: 1fr;
+    }
+}

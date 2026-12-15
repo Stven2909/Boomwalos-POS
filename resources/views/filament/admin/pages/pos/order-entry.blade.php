@@ -350,7 +350,33 @@
                                     @endif
                                     <span>Envío de cocina #{{ $line->tanda_id }} · {{ $line->tanda?->estado?->label() ?? $line->estado_linea?->label() }}</span>
                                 </div>
-                                <b class="bw-pos-line-quantity">×{{ $line->cantidad }}</b>
+                                @if (! $this->isReadOnly && $line->estado_linea === \App\Enums\EstadoLineaPedido::ACTIVA)
+                                    <div class="bw-pos-line-controls">
+                                        @if ($line->cantidad > 1)
+                                            <button
+                                                type="button"
+                                                wire:click="openSentLineCancelModal({{ $line->getKey() }}, 1)"
+                                                class="bw-pos-btn-step"
+                                                title="Restar 1 unidad (envía aviso a cocina)"
+                                                aria-label="Restar 1 {{ $line->combo?->nombre ?? $line->producto?->nombre }}"
+                                            >
+                                                <x-heroicon-o-minus class="h-4 w-4" />
+                                            </button>
+                                        @endif
+                                        <span class="bw-pos-line-qty">×{{ $line->cantidad }}</span>
+                                        <button
+                                            type="button"
+                                            wire:click="openSentLineCancelModal({{ $line->getKey() }}, 0)"
+                                            class="bw-pos-btn-step is-danger"
+                                            title="Quitar producto enviado (envía aviso a cocina)"
+                                            aria-label="Quitar {{ $line->combo?->nombre ?? $line->producto?->nombre }}"
+                                        >
+                                            <x-heroicon-o-trash class="h-4 w-4" />
+                                        </button>
+                                    </div>
+                                @else
+                                    <b class="bw-pos-line-quantity">×{{ $line->cantidad }}</b>
+                                @endif
                                 <b class="bw-pos-line-total">{{ $line->estado_linea === \App\Enums\EstadoLineaPedido::ACTIVA ? $this->money((float) $line->precio_unitario * $line->cantidad) : '$0.00' }}</b>
                             </div>
                         @endforeach
@@ -358,6 +384,18 @@
                 </div>
 
                 <!-- TOTAL GRANDE -->
+                @if ($pedido->descuentoMonto() > 0)
+                    <div class="bw-pos-discount-summary" style="margin: 6px 0;">
+                        <div class="bw-pos-discount-row">
+                            <span>Subtotal</span>
+                            <span>{{ $this->money($pedido->subtotal()) }}</span>
+                        </div>
+                        <div class="bw-pos-discount-row is-discount">
+                            <span>Descuento ({{ $pedido->descuentoLabel() }})</span>
+                            <strong>-{{ $this->money($pedido->descuentoMonto()) }}</strong>
+                        </div>
+                    </div>
+                @endif
                 <div class="bw-pos-summary-total">
                     <span>TOTAL</span>
                     <strong>{{ $this->money($this->total) }}</strong>
@@ -451,7 +489,7 @@
                                 class="bw-pos-sub-action-btn"
                                 @disabled(! $this->canCharge)
                             >
-                                Factura / CCF / Correo
+                                Descuento / CCF / Correo
                             </button>
                             @if ($this->isDeviceOrder)
                                 <button type="button" wire:click="sendToCashRegister" class="bw-pos-sub-action-btn">
@@ -823,6 +861,61 @@
 
                     <footer class="bw-pos-combo-dialog-footer">
                         <button type="button" wire:click="closeMesaPicker" class="bw-pos-secondary-button">Cancelar</button>
+                    </footer>
+                </section>
+            </div>
+        @endif
+
+        <!-- MODAL MOTIVO DE ANULACIÓN DE PRODUCTO YA ENVIADO A COCINA -->
+        @if ($sentLineModalOpen)
+            <div class="bw-pos-combo-modal" role="dialog" aria-modal="true" aria-labelledby="sent-line-cancel-title">
+                <button type="button" class="bw-pos-combo-backdrop" wire:click="closeSentLineCancelModal" aria-label="Cerrar"></button>
+                <section class="bw-pos-numpad-dialog bw-pos-customer-dialog">
+                    <header class="bw-pos-numpad-dialog-header">
+                        <div>
+                            <span class="bw-pos-step-label">AVISO A COCINA / ANULACIÓN</span>
+                            <h2 id="sent-line-cancel-title">Quitar {{ $sentLineRemoveQty }} × {{ $sentLineTargetName }}</h2>
+                            <p>El motivo es obligatorio. Se enviará aviso de anulación a cocina/bar y quedará en auditoría.</p>
+                        </div>
+                        <button type="button" wire:click="closeSentLineCancelModal" class="bw-pos-dialog-close" aria-label="Cerrar">
+                            <x-heroicon-o-x-mark class="h-6 w-6" />
+                        </button>
+                    </header>
+
+                    @if ($sentLineError)
+                        <div class="bw-pos-feedback is-error" role="alert">{{ $sentLineError }}</div>
+                    @endif
+
+                    <div class="bw-pos-quick-reasons" role="group" aria-label="Motivos rápidos">
+                        @foreach (['Cliente ya no lo quiere', 'Error al tomar orden', 'Cambio de producto', 'Demora en cocina'] as $chip)
+                            <button
+                                type="button"
+                                wire:click="pickSentLineReason('{{ $chip }}')"
+                                class="bw-pos-email-btn {{ $sentLineReason === $chip ? 'is-primary' : '' }}"
+                            >
+                                {{ $chip }}
+                            </button>
+                        @endforeach
+                    </div>
+
+                    <label class="bw-pos-customer-input-wrap bw-pos-customer-email-row">
+                        <x-heroicon-o-chat-bubble-left-ellipsis class="h-5 w-5" aria-hidden="true" />
+                        <input
+                            type="text"
+                            wire:model="sentLineReason"
+                            maxlength="150"
+                            placeholder="Escribe el motivo obligatorio..."
+                            class="bw-pos-customer-input bw-pos-customer-email-input"
+                            autocomplete="off"
+                        >
+                    </label>
+
+                    <footer class="bw-pos-numpad-dialog-footer bw-pos-customer-footer">
+                        <button type="button" wire:click="closeSentLineCancelModal" class="bw-pos-secondary-button">Cancelar</button>
+                        <button type="button" wire:click="confirmSentLineAdjustment" class="bw-pos-primary-button">
+                            <x-heroicon-o-check class="h-5 w-5" />
+                            <span>Confirmar y avisar cocina</span>
+                        </button>
                     </footer>
                 </section>
             </div>

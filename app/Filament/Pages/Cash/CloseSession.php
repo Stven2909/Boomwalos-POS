@@ -30,6 +30,15 @@ class CloseSession extends Page
 
     public bool $gavetaCerrada = false;
 
+    /** @var array<int, array{concepto: string, monto: string, observacion: string}> */
+    public array $gastos = [];
+
+    public string $nuevoGastoConcepto = '';
+
+    public string $nuevoGastoMonto = '';
+
+    public ?string $gastoError = null;
+
     public function getRequerirConfirmacionGavetaProperty(): bool
     {
         return app(RegistradoraSincronizacionService::class)->requiereConfirmacionCierre();
@@ -66,14 +75,52 @@ class CloseSession extends Page
         $sesion = $this->activeSession();
 
         return $sesion
-            ? app(CierreCajaService::class)->calcularResumen($sesion)
+            ? app(CierreCajaService::class)->calcularResumen($sesion, $this->gastos)
             : [
                 'monto_inicial' => '0.00',
                 'total_efectivo' => '0.00',
                 'total_tarjeta' => '0.00',
                 'total_ventas' => '0.00',
+                'total_gastos' => '0.00',
                 'efectivo_esperado' => '0.00',
             ];
+    }
+
+    public function agregarGasto(): void
+    {
+        $concepto = trim($this->nuevoGastoConcepto);
+        $rawMonto = trim($this->nuevoGastoMonto);
+
+        if (mb_strlen($concepto) < 2) {
+            $this->gastoError = 'Escribe el concepto del gasto (mínimo 2 caracteres).';
+
+            return;
+        }
+
+        if ($rawMonto === '' || ! preg_match('/^\d+(\.\d{1,2})?$/', $rawMonto) || (float) $rawMonto <= 0) {
+            $this->gastoError = 'Escribe un monto válido mayor a $0.00.';
+
+            return;
+        }
+
+        $this->gastos[] = [
+            'concepto' => mb_substr($concepto, 0, 150),
+            'monto' => bcadd($rawMonto, '0', 2),
+            'observacion' => '',
+        ];
+
+        $this->nuevoGastoConcepto = '';
+        $this->nuevoGastoMonto = '';
+        $this->gastoError = null;
+    }
+
+    public function quitarGasto(int $index): void
+    {
+        if (isset($this->gastos[$index])) {
+            unset($this->gastos[$index]);
+            $this->gastos = array_values($this->gastos);
+        }
+        $this->gastoError = null;
     }
 
     public function getEfectivoEsperadoProperty(): string
@@ -122,7 +169,7 @@ class CloseSession extends Page
         }
 
         try {
-            app(CierreCajaService::class)->cerrar($sesion, $this->efectivoContado, auth()->user());
+            app(CierreCajaService::class)->cerrar($sesion, $this->efectivoContado, auth()->user(), $this->gastos);
         } catch (ValidationException|AuthorizationException $exception) {
             $this->hasPendingOrders = $exception instanceof ValidationException
                 && array_key_exists('pedidos_abiertos', $exception->errors());

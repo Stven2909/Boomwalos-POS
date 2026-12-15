@@ -30,10 +30,15 @@ class RenderCustomerTicket
 
         $lineas = [];
 
-        $lineas[] = $this->establecimiento($pedido);
+        $razonSocial = trim((string) ($configFiscal?->razon_social ?? ''));
+        $nombreComercial = $this->establecimiento($pedido);
 
-        if (filled($configFiscal?->razon_social)) {
-            $lineas[] = 'Emisor: '.trim((string) $configFiscal->razon_social);
+        if ($razonSocial !== '') {
+            $lineas[] = mb_strtoupper($razonSocial);
+        }
+
+        if ($nombreComercial !== '' && mb_strtoupper($nombreComercial) !== mb_strtoupper($razonSocial)) {
+            $lineas[] = $nombreComercial;
         }
 
         if (filled($configFiscal?->nit)) {
@@ -79,6 +84,13 @@ class RenderCustomerTicket
         }
 
         $lineas[] = str_repeat('-', 32);
+        $descuentoMonto = $pedido->descuentoMonto();
+        if ($descuentoMonto > 0.0) {
+            $labelDesc = $pedido->descuentoLabel();
+            $sufijo = $labelDesc ? " ({$labelDesc})" : '';
+            $lineas[] = 'SUBTOTAL  $'.number_format($pedido->subtotal(), 2);
+            $lineas[] = "DESCUENTO{$sufijo} -$".number_format($descuentoMonto, 2);
+        }
         $lineas[] = 'TOTAL  $'.number_format($pedido->total(), 2);
         $lineas[] = 'PAGO   '.$pago->metodo_pago->label();
 

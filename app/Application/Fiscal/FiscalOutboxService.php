@@ -71,6 +71,8 @@ class FiscalOutboxService
                 'cantidad' => 1,
                 'precio_unitario' => (float) $this->neto($pago),
             ];
+        } else {
+            $items = $this->prorratearDescuentoEnItems($items, $pedido->descuentoMonto());
         }
 
         $venta = VentaFiscalPos::create([
@@ -469,5 +471,59 @@ class FiscalOutboxService
     private function neto(Pago $pago): string
     {
         return bcsub((string) $pago->monto_recibido, (string) $pago->cambio_devuelto, 2);
+    }
+
+    /**
+     * Prorratea el descuento global del pedido en cada ítem (`descuento` / `montoDescu`)
+     * ajustando cualquier diferencia de redondeo de ±$0.01 en la línea de mayor monto,
+     * para que `ST_ApiFact` y Hacienda reciban un DTE cuadrado al centavo con el cobro.
+     *
+     * @param  array<int, array<string, mixed>>  $items
+     * @return array<int, array<string, mixed>>
+     */
+    private function prorratearDescuentoEnItems(array $items, float $descuentoTotal): array
+    {
+        $descuentoTotal = round(max(0.0, $descuentoTotal), 2);
+        if ($descuentoTotal <= 0.0 || $items === []) {
+            return $items;
+        }
+
+        $subtotales = [];
+        $sumaSubtotales = 0.0;
+        $maxIndex = 0;
+        $maxSub = -1.0;
+
+        foreach ($items as $idx => $item) {
+            $sub = round((float) ($item['cantidad'] ?? 1) * (float) ($item['precio_unitario'] ?? 0), 2);
+            $subtotales[$idx] = $sub;
+            $sumaSubtotales = round($sumaSubtotales + $sub, 2);
+            if ($sub > $maxSub) {
+                $maxSub = $sub;
+                $maxIndex = $idx;
+            }
+        }
+
+        if ($sumaSubtotales <= 0.0) {
+            return $items;
+        }
+
+        $descuentoObjetivo = min($descuentoTotal, $sumaSubtotales);
+        $acumulado = 0.0;
+
+        foreach ($items as $idx => &$item) {
+            $asignado = round(($subtotales[$idx] / $sumaSubtotales) * $descuentoObjetivo, 2);
+            $asignado = min($asignado, $subtotales[$idx]);
+            $item['descuento'] = $asignado;
+            $acumulado = round($acumulado + $asignado, 2);
+        }
+        unset($item);
+
+        $residual = round($descuentoObjetivo - $acumulado, 2);
+        if ($residual != 0.0) {
+            $ajustado = round(($items[$maxIndex]['descuento'] ?? 0.0) + $residual, 2);
+            $items[$maxIndex]['descuento'] = max(0.0, min($subtotales[$maxIndex], $ajustado));
+        }
+
+        return $items;
     }
 }

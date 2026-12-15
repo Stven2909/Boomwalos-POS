@@ -8,7 +8,9 @@ use App\Enums\EstadoLineaPedido;
 use App\Enums\MetodoPago;
 use App\Models\DetallePedido;
 use App\Models\EventoAuditoria;
+use App\Models\GastoCaja;
 use App\Models\Pago;
+use App\Models\Pedido;
 use App\Models\SesionCaja;
 use App\Models\TandaPedido;
 use Carbon\Carbon;
@@ -51,19 +53,32 @@ class ReportesService
             ->where('detalles_pedido.estado_linea', EstadoLineaPedido::ACTIVA->value)
             ->whereHas('pedido', function (Builder $q) use ($desde, $hasta, $ids) {
                 $q->whereIn('pedidos.estado_comercial', [
-                        EstadoComercialPedido::COBRADO->value,
-                        EstadoComercialPedido::CERRADO->value,
-                    ])
+                    EstadoComercialPedido::COBRADO->value,
+                    EstadoComercialPedido::CERRADO->value,
+                ])
                     ->whereBetween('pedidos.created_at', [$desde, $hasta])
                     ->whereIn('pedidos.establecimiento_id', $ids);
             })
             ->selectRaw('SUM(detalles_pedido.precio_unitario * detalles_pedido.cantidad) as total_ventas, COUNT(DISTINCT detalles_pedido.pedido_id) as cantidad_pedidos')
             ->first();
 
-        $total = (float) ($result->total_ventas ?? 0);
+        $totalDescuentos = (float) Pedido::query()
+            ->whereIn('estado_comercial', [
+                EstadoComercialPedido::COBRADO->value,
+                EstadoComercialPedido::CERRADO->value,
+            ])
+            ->whereBetween('created_at', [$desde, $hasta])
+            ->whereIn('establecimiento_id', $ids)
+            ->sum('descuento_monto');
+
+        $ventasBrutas = round((float) ($result->total_ventas ?? 0), 2);
+        $totalDescuentos = round($totalDescuentos, 2);
+        $total = round(max(0, $ventasBrutas - $totalDescuentos), 2);
         $cantidad = (int) ($result->cantidad_pedidos ?? 0);
 
         return [
+            'ventas_brutas' => $ventasBrutas,
+            'total_descuentos' => $totalDescuentos,
             'total_ventas' => $total,
             'cantidad_pedidos' => $cantidad,
             'ticket_promedio' => $cantidad > 0 ? round($total / $cantidad, 2) : 0.0,
@@ -77,9 +92,9 @@ class ReportesService
         $totales = Pago::query()
             ->whereHas('pedido', function (Builder $q) use ($desde, $hasta, $ids) {
                 $q->whereIn('pedidos.estado_comercial', [
-                        EstadoComercialPedido::COBRADO->value,
-                        EstadoComercialPedido::CERRADO->value,
-                    ])
+                    EstadoComercialPedido::COBRADO->value,
+                    EstadoComercialPedido::CERRADO->value,
+                ])
                     ->whereBetween('pedidos.created_at', [$desde, $hasta])
                     ->whereIn('pedidos.establecimiento_id', $ids);
             })
@@ -109,9 +124,9 @@ class ReportesService
                 ->where('detalles_pedido.estado_linea', EstadoLineaPedido::ACTIVA->value)
                 ->whereHas('pedido', function (Builder $q) use ($desde, $hasta, $ids) {
                     $q->whereIn('pedidos.estado_comercial', [
-                            EstadoComercialPedido::COBRADO->value,
-                            EstadoComercialPedido::CERRADO->value,
-                        ])
+                        EstadoComercialPedido::COBRADO->value,
+                        EstadoComercialPedido::CERRADO->value,
+                    ])
                         ->whereBetween('pedidos.created_at', [$desde, $hasta])
                         ->whereIn('pedidos.establecimiento_id', $ids);
                 });
@@ -143,7 +158,18 @@ class ReportesService
     {
         $ids = $this->resolveEstablecimientoIds($establecimientoId);
 
-        return DetallePedido::query()
+        $descuentosPorSucursal = Pedido::query()
+            ->whereIn('estado_comercial', [
+                EstadoComercialPedido::COBRADO->value,
+                EstadoComercialPedido::CERRADO->value,
+            ])
+            ->whereBetween('created_at', [$desde, $hasta])
+            ->whereIn('establecimiento_id', $ids)
+            ->groupBy('establecimiento_id')
+            ->selectRaw('establecimiento_id, SUM(COALESCE(descuento_monto, 0)) as total_descuento')
+            ->pluck('total_descuento', 'establecimiento_id');
+
+        $rows = DetallePedido::query()
             ->join('pedidos', 'pedidos.id', '=', 'detalles_pedido.pedido_id')
             ->join('establecimientos', 'establecimientos.id', '=', 'pedidos.establecimiento_id')
             ->where('detalles_pedido.estado_linea', EstadoLineaPedido::ACTIVA->value)
@@ -156,6 +182,77 @@ class ReportesService
             ->groupBy('pedidos.establecimiento_id', 'establecimientos.nombre')
             ->selectRaw('pedidos.establecimiento_id, establecimientos.nombre, SUM(detalles_pedido.precio_unitario * detalles_pedido.cantidad) as total')
             ->get();
+
+        return $rows->each(function ($row) use ($descuentosPorSucursal): void {
+            $descuento = (float) ($descuentosPorSucursal[$row->establecimiento_id] ?? 0);
+            $row->total = round(max(0, (float) $row->total - $descuento), 2);
+        });
+    }
+
+    public function resumenFinanciero(Carbon $desde, Carbon $hasta, ?int $establecimientoId = null): array
+    {
+        $ids = $this->resolveEstablecimientoIds($establecimientoId);
+
+        $resumen = $this->ventasResumen($desde, $hasta, $establecimientoId);
+        $metodos = $this->ventasPorMetodoPago($desde, $hasta, $establecimientoId)->keyBy('metodo_pago');
+
+        $ventasEfectivo = round((float) ($metodos[MetodoPago::EFECTIVO->value]['total'] ?? 0), 2);
+        $ventasTarjeta = round((float) ($metodos[MetodoPago::TARJETA->value]['total'] ?? 0), 2);
+
+        $pedidosAnulados = Pedido::query()
+            ->where('estado_comercial', EstadoComercialPedido::CANCELADO->value)
+            ->whereBetween('created_at', [$desde, $hasta])
+            ->whereIn('establecimiento_id', $ids)
+            ->count();
+
+        $sesiones = $this->sesionesCerradas($desde, $hasta, $establecimientoId);
+
+        $totalFondoInicial = round((float) $sesiones->sum('monto_inicial'), 2);
+        $totalGastos = round((float) $sesiones->sum('total_gastos'), 2);
+        $totalEfectivoEsperado = round((float) $sesiones->sum('efectivo_esperado'), 2);
+        $totalEfectivoContado = round((float) $sesiones->sum('efectivo_contado'), 2);
+        $totalDiferencia = round((float) $sesiones->sum('diferencia'), 2);
+
+        $gastos = GastoCaja::query()
+            ->whereHas('sesionCaja', function (Builder $q) use ($desde, $hasta, $ids): void {
+                $q->whereNotNull('fecha_cierre')
+                    ->whereBetween('fecha_cierre', [$desde, $hasta])
+                    ->whereIn('establecimiento_id', $ids);
+            })
+            ->with(['usuario', 'sesionCaja.establecimiento'])
+            ->orderByDesc('created_at')
+            ->get()
+            ->map(fn (GastoCaja $gasto): array => [
+                'id' => $gasto->getKey(),
+                'sesion_caja_id' => $gasto->sesion_caja_id,
+                'fecha' => ($gasto->sesionCaja?->fecha_cierre ?? $gasto->created_at)?->format('d/m/Y H:i') ?? '-',
+                'concepto' => $gasto->concepto,
+                'monto' => round((float) $gasto->monto, 2),
+                'usuario' => $gasto->usuario?->nombre ?? '-',
+                'sucursal' => $gasto->sesionCaja?->establecimiento?->nombre ?? '-',
+            ])
+            ->values()
+            ->all();
+
+        return [
+            'ventas_brutas' => $resumen['ventas_brutas'],
+            'total_descuentos' => $resumen['total_descuentos'],
+            'ventas_netas' => $resumen['total_ventas'],
+            'ventas_efectivo' => $ventasEfectivo,
+            'ventas_tarjeta' => $ventasTarjeta,
+            'cantidad_pedidos' => $resumen['cantidad_pedidos'],
+            'ticket_promedio' => $resumen['ticket_promedio'],
+            'pedidos_anulados' => $pedidosAnulados,
+            'sesiones_cerradas' => $sesiones->count(),
+            'total_fondo_inicial' => $totalFondoInicial,
+            'total_gastos' => $totalGastos,
+            'total_efectivo_esperado' => $totalEfectivoEsperado,
+            'total_efectivo_contado' => $totalEfectivoContado,
+            'total_diferencia' => $totalDiferencia,
+            'efectivo_neto_periodo' => round($ventasEfectivo - $totalGastos, 2),
+            'efectivo_mas_caja' => round($totalFondoInicial + $ventasEfectivo - $totalGastos, 2),
+            'gastos' => $gastos,
+        ];
     }
 
     // ── Caja ─────────────────────────────────────────────────
@@ -168,13 +265,13 @@ class ReportesService
             ->whereNotNull('fecha_cierre')
             ->whereBetween('fecha_cierre', [$desde, $hasta])
             ->whereIn('establecimiento_id', $ids)
-            ->with(['usuarioApertura', 'usuarioCierre', 'establecimiento'])
+            ->with(['usuarioApertura', 'usuarioCierre', 'establecimiento', 'gastos.usuario'])
             ->orderByDesc('fecha_cierre')
             ->get([
                 'id', 'usuario_apertura_id', 'usuario_cierre_id', 'establecimiento_id',
                 'fecha_apertura', 'fecha_cierre', 'monto_inicial',
                 'efectivo_esperado', 'efectivo_contado', 'diferencia',
-                'total_efectivo', 'total_tarjeta', 'total_ventas',
+                'total_efectivo', 'total_tarjeta', 'total_gastos', 'total_ventas',
             ]);
     }
 
@@ -313,8 +410,8 @@ class ReportesService
 
         $query->where(function (Builder $q) use ($ids) {
             $q->where(function (Builder $q2) use ($ids) {
-                $q2->where('entidad_tipo', \App\Models\Pedido::class)
-                    ->whereIn('entidad_id', \App\Models\Pedido::query()->whereIn('establecimiento_id', $ids)->pluck('id'));
+                $q2->where('entidad_tipo', Pedido::class)
+                    ->whereIn('entidad_id', Pedido::query()->whereIn('establecimiento_id', $ids)->pluck('id'));
             })->orWhere(function (Builder $q2) use ($ids) {
                 $q2->where('entidad_tipo', TandaPedido::class)
                     ->whereIn('entidad_id', TandaPedido::query()

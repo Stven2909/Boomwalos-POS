@@ -29,12 +29,15 @@ class RenderDteTicket
 
         $lineas = [];
 
-        if (filled($venta->establecimiento?->nombre)) {
-            $lineas[] = mb_strtoupper((string) $venta->establecimiento->nombre);
+        $razonSocial = trim((string) ($config?->razon_social ?? ''));
+        $nombreComercial = trim((string) ($venta->establecimiento?->nombre ?? ''));
+
+        if ($razonSocial !== '') {
+            $lineas[] = mb_strtoupper($razonSocial);
         }
 
-        if (filled($config?->razon_social)) {
-            $lineas[] = 'Emisor: '.trim((string) $config->razon_social);
+        if ($nombreComercial !== '' && mb_strtoupper($nombreComercial) !== mb_strtoupper($razonSocial)) {
+            $lineas[] = mb_strtoupper($nombreComercial);
         }
 
         if (filled($config?->nit)) {

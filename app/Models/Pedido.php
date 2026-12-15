@@ -26,6 +26,11 @@ class Pedido extends Model
         'codigo_corto',
         'fecha_codigo',
         'estado_comercial',
+        'descuento_tipo',
+        'descuento_valor',
+        'descuento_monto',
+        'descuento_motivo',
+        'descuento_aplicado_por_id',
     ];
 
     protected function casts(): array
@@ -36,6 +41,8 @@ class Pedido extends Model
             'estado_comercial' => EstadoComercialPedido::class,
             'codigo_corto' => 'integer',
             'fecha_codigo' => 'date',
+            'descuento_valor' => 'decimal:2',
+            'descuento_monto' => 'decimal:2',
         ];
     }
 
@@ -109,16 +116,57 @@ class Pedido extends Model
         return $nombre !== '' ? $nombre : 'Sin nombre';
     }
 
-    public function total(): float
+    public function subtotal(): float
     {
         if ($this->relationLoaded('detalles')) {
-            return (float) $this->detalles
+            return round((float) $this->detalles
                 ->where('estado_linea', EstadoLineaPedido::ACTIVA)
-                ->sum(fn (DetallePedido $detalle): float => (float) $detalle->precio_unitario * $detalle->cantidad);
+                ->sum(fn (DetallePedido $detalle): float => (float) $detalle->precio_unitario * $detalle->cantidad), 2);
         }
 
-        return (float) $this->detalles()
+        return round((float) $this->detalles()
             ->where('estado_linea', EstadoLineaPedido::ACTIVA)
-            ->sum(DB::raw('cantidad * precio_unitario'));
+            ->sum(DB::raw('cantidad * precio_unitario')), 2);
+    }
+
+    public function descuentoMonto(): float
+    {
+        $subtotal = $this->subtotal();
+        if ($subtotal <= 0.0) {
+            return 0.0;
+        }
+
+        $tipo = strtoupper((string) ($this->descuento_tipo ?? ''));
+        $valor = (float) ($this->descuento_valor ?? 0.0);
+
+        if ($valor <= 0.0 || $tipo === '') {
+            return 0.0;
+        }
+
+        $calculado = $tipo === 'PORCENTAJE'
+            ? round($subtotal * ($valor / 100.0), 2)
+            : round($valor, 2);
+
+        return round(min($subtotal, max(0.0, $calculado)), 2);
+    }
+
+    public function descuentoLabel(): ?string
+    {
+        if ($this->descuentoMonto() <= 0.0) {
+            return null;
+        }
+
+        if (strtoupper((string) $this->descuento_tipo) === 'PORCENTAJE') {
+            $pct = rtrim(rtrim(number_format((float) $this->descuento_valor, 2, '.', ''), '0'), '.');
+
+            return "{$pct}%";
+        }
+
+        return 'Fijo';
+    }
+
+    public function total(): float
+    {
+        return round(max(0.0, $this->subtotal() - $this->descuentoMonto()), 2);
     }
 }

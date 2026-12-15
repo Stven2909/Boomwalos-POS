@@ -96,6 +96,18 @@ class OrderEntry extends PosPage
 
     public string $mesaZona = '';
 
+    public bool $sentLineModalOpen = false;
+
+    public ?int $sentLineTargetId = null;
+
+    public string $sentLineTargetName = '';
+
+    public int $sentLineRemoveQty = 1;
+
+    public string $sentLineReason = '';
+
+    public ?string $sentLineError = null;
+
     public function mount(Pedido $pedido): void
     {
         if (! $this->ensureCashSession()) {
@@ -834,7 +846,77 @@ class OrderEntry extends PosPage
         $this->feedback = 'No se puede cambiar el flujo de una cuenta activa. Finaliza o cancela el pedido y crea uno nuevo.';
     }
 
-    public function cancelSentLine(int $lineId): void
+    public function openSentLineCancelModal(int $lineId, int $qtyToRemove = 0): void
+    {
+        if ($this->isReadOnly) {
+            $this->feedback = 'No puedes modificar ni eliminar productos porque el pedido ya pasó a cobro.';
+
+            return;
+        }
+
+        $line = $this->pedido->detalles->firstWhere('id', $lineId);
+
+        if (! $line || $line->tanda_id === null || ! $line->isActive()) {
+            return;
+        }
+
+        $this->sentLineTargetId = $line->getKey();
+        $this->sentLineTargetName = (string) ($line->combo?->nombre ?? $line->producto?->nombre ?? 'Producto');
+        $this->sentLineRemoveQty = $qtyToRemove > 0 ? min($qtyToRemove, (int) $line->cantidad) : (int) $line->cantidad;
+        $this->sentLineReason = '';
+        $this->sentLineError = null;
+        $this->sentLineModalOpen = true;
+    }
+
+    public function closeSentLineCancelModal(): void
+    {
+        $this->sentLineModalOpen = false;
+        $this->sentLineTargetId = null;
+        $this->sentLineTargetName = '';
+        $this->sentLineReason = '';
+        $this->sentLineError = null;
+    }
+
+    public function pickSentLineReason(string $motivo): void
+    {
+        $this->sentLineReason = $motivo;
+        $this->sentLineError = null;
+    }
+
+    public function confirmSentLineAdjustment(): void
+    {
+        if (! $this->sentLineTargetId) {
+            return;
+        }
+
+        $line = $this->pedido->detalles->firstWhere('id', $this->sentLineTargetId);
+        if (! $line) {
+            $this->closeSentLineCancelModal();
+
+            return;
+        }
+
+        try {
+            app(PedidoService::class)->adjustSentLine(
+                $line,
+                $this->sentLineRemoveQty,
+                auth()->user(),
+                $this->sentLineReason,
+            );
+
+            $qty = $this->sentLineRemoveQty;
+            $name = $this->sentLineTargetName;
+            $this->closeSentLineCancelModal();
+            $this->refreshPedido();
+            $this->feedback = "Anulación enviada a cocina (-{$qty} × {$name}) y registrada en auditoría.";
+        } catch (ValidationException $exception) {
+            $this->sentLineError = collect($exception->errors())->flatten()->first() ?? 'No se pudo anular el producto.';
+        } catch (\Throwable $exception) {
+            $this->sentLineError = $exception->getMessage();
+        }
+    }
+
+    public function cancelSentLine(int $lineId, string $motivo = 'Anulación desde Punto de Venta'): void
     {
         $line = $this->pedido->detalles->firstWhere('id', $lineId);
 
@@ -843,8 +925,8 @@ class OrderEntry extends PosPage
         }
 
         try {
-            app(PedidoService::class)->cancelSentLine($line, auth()->user());
-            $this->feedback = 'Producto anulado y registrado en auditoría.';
+            app(PedidoService::class)->cancelSentLine($line, auth()->user(), $motivo);
+            $this->feedback = 'Producto anulado, aviso enviado a cocina y registrado en auditoría.';
             $this->refreshPedido();
         } catch (\Throwable $exception) {
             $this->feedback = $exception->getMessage();
