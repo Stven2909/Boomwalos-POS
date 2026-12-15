@@ -102,6 +102,11 @@
                             <td>Efectivo: ${{ number_format($financiero['ventas_efectivo'] ?? 0, 2) }} · Tarjeta: ${{ number_format($financiero['ventas_tarjeta'] ?? 0, 2) }}</td>
                         </tr>
                         <tr>
+                            <td>(+) Propinas voluntarias (no gravadas)</td>
+                            <td class="font-semibold text-green-600">+${{ number_format($financiero['total_propinas'] ?? 0, 2) }}</td>
+                            <td>Total cobrado (Ventas + Propinas): ${{ number_format($financiero['total_cobrado'] ?? ($financiero['ventas_netas'] ?? 0), 2) }}</td>
+                        </tr>
+                        <tr>
                             <td>(+) Fondo inicial de caja</td>
                             <td class="font-semibold">${{ number_format($financiero['total_fondo_inicial'] ?? 0, 2) }}</td>
                             <td>{{ number_format($financiero['sesiones_cerradas'] ?? 0) }} cierre(s) de caja en el período</td>

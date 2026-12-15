@@ -232,16 +232,24 @@
             </section>
 
             <aside class="bw-pos-charge-panel" aria-labelledby="payment-title">
-                @if ($this->descuentoMonto > 0)
+                @if ($this->descuentoMonto > 0 || $this->propinaMonto > 0)
                     <div class="bw-pos-discount-summary">
                         <div class="bw-pos-discount-row">
                             <span>Subtotal</span>
                             <span>{{ $this->money($this->subtotal) }}</span>
                         </div>
-                        <div class="bw-pos-discount-row is-discount">
-                            <span>Descuento ({{ $pedido->descuentoLabel() }})</span>
-                            <strong>-{{ $this->money($this->descuentoMonto) }}</strong>
-                        </div>
+                        @if ($this->descuentoMonto > 0)
+                            <div class="bw-pos-discount-row is-discount">
+                                <span>Descuento ({{ $pedido->descuentoLabel() }})</span>
+                                <strong>-{{ $this->money($this->descuentoMonto) }}</strong>
+                            </div>
+                        @endif
+                        @if ($this->propinaMonto > 0)
+                            <div class="bw-pos-discount-row bw-pos-tip-row">
+                                <span>{{ $pedido->propinaLabel() }}</span>
+                                <strong>+{{ $this->money($this->propinaMonto) }}</strong>
+                            </div>
+                        @endif
                         @if (filled($pedido->descuento_motivo))
                             <small class="bw-pos-discount-reason">{{ $pedido->descuento_motivo }}</small>
                         @endif
@@ -254,6 +262,9 @@
                 </div>
 
                 <div class="bw-pos-discount-trigger-row">
+                    <button type="button" wire:click="togglePropina" wire:loading.attr="disabled" class="bw-pos-email-btn {{ $this->propinaActiva ? 'is-clear' : '' }}">
+                        <span>{{ $this->propinaActiva ? 'Quitar propina ('.rtrim(rtrim(number_format($pedido->propinaPorcentaje(), 2, '.', ''), '0'), '.').'%)' : '+ Propina ('.rtrim(rtrim(number_format((float) config('pos.propina_porcentaje_default', 10), 2, '.', ''), '0'), '.').'%)' }}</span>
+                    </button>
                     <button type="button" wire:click="printPreCuenta" wire:loading.attr="disabled" class="bw-pos-email-btn">
                         <x-heroicon-o-document-text class="h-4 w-4" aria-hidden="true" />
                         <span>Pre-cuenta</span>

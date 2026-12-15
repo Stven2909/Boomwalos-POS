@@ -102,6 +102,8 @@ class PedidoService
             }
 
             $codigoCorto = $this->pedidoNumberService->nextShortCode($establecimientoId);
+            $activarPropina = $tipo === TipoPedido::MESA && (bool) config('pos.propina_auto_mesa', true);
+            $porcentajePropina = $activarPropina ? round((float) config('pos.propina_porcentaje_default', 10.0), 2) : 0.0;
 
             $pedido = Pedido::create([
                 'numero_seguimiento' => $this->pedidoNumberService->nextTracking(),
@@ -114,6 +116,9 @@ class PedidoService
                 'codigo_corto' => $codigoCorto,
                 'fecha_codigo' => now()->toDateString(),
                 'estado_comercial' => EstadoComercialPedido::ABIERTO,
+                'propina_activa' => $activarPropina && $porcentajePropina > 0.0,
+                'propina_porcentaje' => $porcentajePropina,
+                'propina_monto' => 0,
             ]);
 
             if ($mesa) {
@@ -1149,6 +1154,58 @@ class PedidoService
                     'autorizado_por_nombre' => $aprobador->nombre,
                 ]);
             }
+
+            return $pedido->fresh(['mesa', 'detalles.producto', 'detalles.combo', 'detalles.tanda']);
+        });
+    }
+
+    /**
+     * Activa o retira la propina voluntaria (por defecto 10%) en un pedido sin cobrar.
+     * Cualquier cajero puede quitarla o activarla con 1 toque (la propina es voluntaria por ley).
+     */
+    public function setTip(Pedido $pedido, bool $activa, User $actor, ?float $porcentaje = null): Pedido
+    {
+        if (! $actor->can('crear_pedido') && ! $actor->can('cobrar_pedido')) {
+            throw new AuthorizationException('No tienes permiso para modificar la propina del pedido.');
+        }
+
+        return DB::transaction(function () use ($pedido, $activa, $actor, $porcentaje): Pedido {
+            $pedido = Pedido::query()
+                ->where('establecimiento_id', $this->establishmentId())
+                ->lockForUpdate()
+                ->findOrFail($pedido->getKey());
+
+            if (! $pedido->isUnpaid()) {
+                throw ValidationException::withMessages([
+                    'propina' => 'No puedes modificar la propina de un pedido ya cobrado o cerrado.',
+                ]);
+            }
+
+            $pctDefault = round((float) config('pos.propina_porcentaje_default', 10.0), 2);
+            $pct = $activa ? round($porcentaje ?? $pctDefault, 2) : 0.0;
+
+            if ($activa && ($pct <= 0.0 || $pct > 50.0)) {
+                throw ValidationException::withMessages([
+                    'propina' => 'El porcentaje de propina debe estar entre 1% y 50%.',
+                ]);
+            }
+
+            $consumoNeto = $pedido->consumoNeto();
+            $monto = $activa ? round($consumoNeto * ($pct / 100.0), 2) : 0.0;
+
+            $pedido->update([
+                'propina_activa' => $activa,
+                'propina_porcentaje' => $pct,
+                'propina_monto' => $monto,
+            ]);
+
+            $this->audit($pedido, $actor, 'pedido_propina_actualizada', [
+                'propina_activa' => $activa,
+                'propina_porcentaje' => $pct,
+                'propina_monto' => $monto,
+                'consumo_neto' => $consumoNeto,
+                'total_con_propina' => round($consumoNeto + $monto, 2),
+            ]);
 
             return $pedido->fresh(['mesa', 'detalles.producto', 'detalles.combo', 'detalles.tanda']);
         });

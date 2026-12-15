@@ -546,4 +546,100 @@ class OperacionAvanzadaPosTest extends TestCase
             [['concepto' => '', 'monto' => '5.00']],
         );
     }
+
+    public function test_propina_10_porciento_automatica_en_mesa_opcional_en_mostrador_quitable_y_enviada_al_dte(): void
+    {
+        Queue::fake();
+        config(['pos.propina_auto_mesa' => true, 'pos.propina_porcentaje_default' => 10.0]);
+
+        $pedidoService = app(PedidoService::class);
+
+        // Mostrador / Para llevar empieza sin propina por defecto
+        $mostrador = $pedidoService->startOrder(TipoPedido::PARA_LLEVAR, $this->cashier);
+        $this->assertFalse($mostrador->propinaActiva());
+        $this->assertEquals(0.00, $mostrador->propinaMonto());
+
+        // Mesa (Comer aquí) activa 10% automáticamente
+        $mesa = Mesa::create([
+            'establecimiento_id' => $this->establishment->getKey(),
+            'numero' => '12',
+            'capacidad' => 4,
+            'estado' => 'LIBRE',
+            'activa' => true,
+        ]);
+
+        $mesaPedido = $pedidoService->startOrder(TipoPedido::MESA, $this->cashier, $mesa->getKey());
+        $d1 = $pedidoService->addProduct($mesaPedido, $this->pupusa, $this->cashier); // $5.00
+        $pedidoService->updatePendingQuantity($mesaPedido, $d1->fresh(), 4); // $20.00 subtotal
+        $pedidoService->applyDiscount($mesaPedido->fresh(), 'PORCENTAJE', 20, 'Cortesía gerente', $this->cashier, $this->admin); // -$4.00 => consumo neto $16.00
+        $pedidoService->sendPendingBatch($mesaPedido->fresh(), $this->cashier);
+
+        // 10% sobre consumo neto $16.00 = $1.60 => total $17.60
+        $mesaPedido = $mesaPedido->fresh();
+        $this->assertTrue($mesaPedido->propinaActiva());
+        $this->assertEquals(16.00, $mesaPedido->consumoNeto());
+        $this->assertEquals(1.60, $mesaPedido->propinaMonto());
+        $this->assertEquals(17.60, $mesaPedido->total());
+
+        // Pre-cuenta incluye propina sugerida y nota voluntaria
+        Livewire::test(OrderEntry::class, ['pedido' => $mesaPedido])
+            ->call('printPreCuenta')
+            ->assertHasNoErrors();
+
+        $preCuenta = TrabajoImpresion::query()
+            ->where('pedido_id', $mesaPedido->getKey())
+            ->where('tipo_trabajo', TipoTrabajoImpresion::PRE_CUENTA->value)
+            ->latest('id')
+            ->firstOrFail();
+
+        $this->assertStringContainsString('PROPINA (10%):', $preCuenta->contenido);
+        $this->assertStringContainsString('+$1.60', $preCuenta->contenido);
+        $this->assertStringContainsString('$17.60', $preCuenta->contenido);
+        $this->assertStringContainsString('Propina voluntaria', $preCuenta->contenido);
+
+        // Pasar a caja: cajero puede quitarla con 1 toque (sin PIN) y volverla a activar
+        $pedidoService->sendToCashRegister($mesaPedido->fresh(), $this->cashier);
+
+        Livewire::test(ChargeOrder::class, ['pedido' => $mesaPedido->fresh()])
+            ->assertSee('$17.60')
+            ->call('togglePropina') // quitar propina => $16.00
+            ->assertSee('$16.00')
+            ->call('togglePropina') // volver a activar 10% => $17.60
+            ->assertSee('$17.60')
+            ->set('montoRecibido', '20.00')
+            ->call('charge')
+            ->assertHasNoErrors();
+
+        $mesaPedido = $mesaPedido->fresh();
+        $this->assertEquals(1.60, (float) $mesaPedido->propina_monto);
+
+        // Ticket final incluye PROPINA (10%) +$1.60 y TOTAL $17.60
+        $pago = $mesaPedido->pago()->firstOrFail();
+        $ticket = app(RenderCustomerTicket::class)->render($mesaPedido, $pago, $this->cashier);
+        $this->assertStringContainsString('PROPINA (10%)  +$1.60', $ticket);
+        $this->assertStringContainsString('TOTAL  $17.60', $ticket);
+
+        // Outbox fiscal envía propina = 1.60 al DTE (no gravada) y descuentos prorrateados sobre $20 -> $16
+        $cola = ColaVentaFiscal::query()->latest('id')->firstOrFail();
+        $this->assertEquals(1.60, (float) ($cola->payload_envio['propina'] ?? 0));
+
+        // Reportes separan ventas netas ($16.00), propinas ($1.60) y total cobrado ($17.60)
+        $this->actingAs($this->admin);
+        app(EstablishmentContextInterface::class)->set($this->establishment->getKey());
+
+        $financiero = app(ReportesService::class)->resumenFinanciero(
+            now()->startOfDay(),
+            now()->endOfDay(),
+            $this->establishment->getKey(),
+        );
+        $this->assertEquals(16.00, $financiero['ventas_netas']);
+        $this->assertEquals(1.60, $financiero['total_propinas']);
+        $this->assertEquals(17.60, $financiero['total_cobrado']);
+        $this->assertEquals(17.60, $financiero['ventas_efectivo']);
+
+        // Corte de caja incluye línea informativa de propinas
+        $sesionCerrada = app(CierreCajaService::class)->cerrar($this->sesion, '67.60', $this->admin);
+        $corteTicket = app(RenderCorteCaja::class)->render($sesionCerrada, $this->admin);
+        $this->assertStringContainsString('(Incl. propinas) $1.60', $corteTicket);
+    }
 }

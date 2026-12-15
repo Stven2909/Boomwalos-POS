@@ -1074,6 +1074,23 @@ class OrderEntry extends PosPage
         }
     }
 
+    public function togglePropina(): void
+    {
+        try {
+            $activar = ! $this->pedido->propinaActiva();
+            $this->pedido = app(PedidoService::class)->setTip($this->pedido, $activar, auth()->user());
+            $this->refreshPedido();
+            $pct = rtrim(rtrim(number_format((float) config('pos.propina_porcentaje_default', 10.0), 2, '.', ''), '0'), '.');
+            $this->feedback = $activar
+                ? "Propina ({$pct}%) activada en la cuenta."
+                : 'Propina retirada de la cuenta.';
+        } catch (ValidationException $exception) {
+            $this->feedback = collect($exception->errors())->flatten()->first() ?? 'No se pudo actualizar la propina.';
+        } catch (\Throwable $exception) {
+            $this->feedback = $exception->getMessage();
+        }
+    }
+
     public function cancelSentLine(int $lineId, string $motivo = 'Anulación desde Punto de Venta'): void
     {
         $line = $this->pedido->detalles->firstWhere('id', $lineId);

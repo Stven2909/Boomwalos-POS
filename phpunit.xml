@@ -46,5 +46,6 @@
         <env name="FISCAL_MOCK_ENABLED" value="true"/>
         <env name="FISCAL_GATEWAY" value="http"/>
         <env name="FISCAL_MOCK_SECRET" value="test-mock-secret"/>
+        <env name="POS_PROPINA_AUTO_MESA" value="false"/>
     </php>
 </phpunit>

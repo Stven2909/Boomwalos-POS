@@ -185,10 +185,19 @@ class CobroService
         ), 2);
         $pedido->setRelation('detalles', $detalles);
         $descuentoMonto = $pedido->descuentoMonto();
-        $total = round(max(0.0, $subtotal - $descuentoMonto), 2);
+        $consumoNeto = round(max(0.0, $subtotal - $descuentoMonto), 2);
+        $propinaMonto = $pedido->propinaMonto();
+        $total = round($consumoNeto + $propinaMonto, 2);
 
+        $updatesTotales = [];
         if ((float) $pedido->descuento_monto !== $descuentoMonto) {
-            $pedido->update(['descuento_monto' => $descuentoMonto]);
+            $updatesTotales['descuento_monto'] = $descuentoMonto;
+        }
+        if ((float) ($pedido->propina_monto ?? 0) !== $propinaMonto) {
+            $updatesTotales['propina_monto'] = $propinaMonto;
+        }
+        if ($updatesTotales !== []) {
+            $pedido->update($updatesTotales);
         }
 
         $fiscalContext = $this->resolveAndValidateFiscalData($pedido, $total, $datosFiscales);
@@ -213,6 +222,9 @@ class CobroService
         $this->audit($pedido, $actor, 'pedido_cobrado', [
             'pago_id' => $pago->getKey(),
             'metodo_pago' => $metodo->value,
+            'propina_activa' => $pedido->propinaActiva(),
+            'propina_porcentaje' => $pedido->propinaPorcentaje(),
+            'propina_monto' => $propinaMonto,
             'subtotal' => $subtotal,
             'descuento_monto' => $descuentoMonto,
             'descuento_motivo' => $pedido->descuento_motivo,

@@ -85,11 +85,17 @@ class RenderCustomerTicket
 
         $lineas[] = str_repeat('-', 32);
         $descuentoMonto = $pedido->descuentoMonto();
-        if ($descuentoMonto > 0.0) {
-            $labelDesc = $pedido->descuentoLabel();
-            $sufijo = $labelDesc ? " ({$labelDesc})" : '';
+        $propinaMonto = $pedido->propinaMonto();
+        if ($descuentoMonto > 0.0 || $propinaMonto > 0.0) {
             $lineas[] = 'SUBTOTAL  $'.number_format($pedido->subtotal(), 2);
-            $lineas[] = "DESCUENTO{$sufijo} -$".number_format($descuentoMonto, 2);
+            if ($descuentoMonto > 0.0) {
+                $labelDesc = $pedido->descuentoLabel();
+                $sufijo = $labelDesc ? " ({$labelDesc})" : '';
+                $lineas[] = "DESCUENTO{$sufijo} -$".number_format($descuentoMonto, 2);
+            }
+            if ($propinaMonto > 0.0) {
+                $lineas[] = strtoupper($pedido->propinaLabel()).'  +$'.number_format($propinaMonto, 2);
+            }
         }
         $lineas[] = 'TOTAL  $'.number_format($pedido->total(), 2);
         $lineas[] = 'PAGO   '.$pago->metodo_pago->label();

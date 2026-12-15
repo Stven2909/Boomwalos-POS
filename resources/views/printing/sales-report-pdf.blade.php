@@ -135,6 +135,16 @@
                         <td>Total ventas netas</td>
                         <td class="num">${{ number_format((float) ($financiero['ventas_netas'] ?? 0), 2) }}</td>
                     </tr>
+                    @if ((float) ($financiero['total_propinas'] ?? 0) > 0)
+                        <tr>
+                            <td>(+) Propinas voluntarias (no gravadas)</td>
+                            <td class="num pos">+${{ number_format((float) ($financiero['total_propinas'] ?? 0), 2) }}</td>
+                        </tr>
+                        <tr class="total-row">
+                            <td>Total cobrado (Ventas + Propinas)</td>
+                            <td class="num">${{ number_format((float) ($financiero['total_cobrado'] ?? ($financiero['ventas_netas'] ?? 0)), 2) }}</td>
+                        </tr>
+                    @endif
                     @foreach ($metodosPago as $pago)
                         <tr>
                             <td>Pago {{ $pago['metodo_pago'] }} ({{ $pago['porcentaje'] }}%)</td>

@@ -93,7 +93,7 @@ class FiscalOutboxService
             'establecimiento' => (string) ($config->codigo_establecimiento ?: 'M001'),
             'puntoVenta' => (string) ($config->codigo_punto_venta ?: 'P001'),
             'tipoDte' => $tipoDte,
-            'propina' => 0.0,
+            'propina' => $pedido->propinaMonto(),
             'condicionOperacion' => 1,
             'metodoPago' => match ($venta->metodo_pago) {
                 'EFECTIVO' => '01',

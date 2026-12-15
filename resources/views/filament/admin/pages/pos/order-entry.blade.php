@@ -396,16 +396,24 @@
                 </div>
 
                 <!-- TOTAL GRANDE -->
-                @if ($pedido->descuentoMonto() > 0)
+                @if ($pedido->descuentoMonto() > 0 || $pedido->propinaMonto() > 0)
                     <div class="bw-pos-discount-summary" style="margin: 6px 0;">
                         <div class="bw-pos-discount-row">
                             <span>Subtotal</span>
                             <span>{{ $this->money($pedido->subtotal()) }}</span>
                         </div>
-                        <div class="bw-pos-discount-row is-discount">
-                            <span>Descuento ({{ $pedido->descuentoLabel() }})</span>
-                            <strong>-{{ $this->money($pedido->descuentoMonto()) }}</strong>
-                        </div>
+                        @if ($pedido->descuentoMonto() > 0)
+                            <div class="bw-pos-discount-row is-discount">
+                                <span>Descuento ({{ $pedido->descuentoLabel() }})</span>
+                                <strong>-{{ $this->money($pedido->descuentoMonto()) }}</strong>
+                            </div>
+                        @endif
+                        @if ($pedido->propinaMonto() > 0)
+                            <div class="bw-pos-discount-row bw-pos-tip-row">
+                                <span>{{ $pedido->propinaLabel() }}</span>
+                                <strong>+{{ $this->money($pedido->propinaMonto()) }}</strong>
+                            </div>
+                        @endif
                     </div>
                 @endif
                 <div class="bw-pos-summary-total">
@@ -414,10 +422,15 @@
                 </div>
 
                 @if ($pedido->isUnpaid() && ($this->pendingDetails->isNotEmpty() || $this->sentDetails->where('estado_linea', \App\Enums\EstadoLineaPedido::ACTIVA)->isNotEmpty()))
-                    <button type="button" wire:click="printPreCuenta" wire:loading.attr="disabled" class="bw-pos-precuenta-btn">
-                        <x-heroicon-o-document-text class="h-4 w-4" aria-hidden="true" />
-                        <span>Imprimir pre-cuenta</span>
-                    </button>
+                    <div class="bw-pos-tip-actions-row">
+                        <button type="button" wire:click="togglePropina" wire:loading.attr="disabled" class="bw-pos-tip-toggle {{ $pedido->propinaActiva() ? 'is-active' : '' }}">
+                            <span>{{ $pedido->propinaActiva() ? 'Quitar propina ('.rtrim(rtrim(number_format($pedido->propinaPorcentaje(), 2, '.', ''), '0'), '.').'%)' : '+ Propina ('.rtrim(rtrim(number_format((float) config('pos.propina_porcentaje_default', 10), 2, '.', ''), '0'), '.').'%)' }}</span>
+                        </button>
+                        <button type="button" wire:click="printPreCuenta" wire:loading.attr="disabled" class="bw-pos-precuenta-btn">
+                            <x-heroicon-o-document-text class="h-4 w-4" aria-hidden="true" />
+                            <span>Pre-cuenta</span>
+                        </button>
+                    </div>
                 @endif
 
                 <!-- CAJA DE COBRO RÁPIDO (FAST CASH / TARJETA) -->

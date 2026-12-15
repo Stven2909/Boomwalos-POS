@@ -446,7 +446,7 @@ class InvalidacionCcfService
             'establecimiento' => (string) ($config->codigo_establecimiento ?: 'M001'),
             'puntoVenta' => (string) ($config->codigo_punto_venta ?: 'P001'),
             'tipoDte' => '03',
-            'propina' => 0.0,
+            'propina' => round((float) data_get($venta->cola?->payload_envio, 'propina', $venta->pedido?->propinaMonto() ?? 0.0), 2),
             'condicionOperacion' => 1,
             'metodoPago' => $metodoCodigo,
             'cliente' => $receptorCcf,

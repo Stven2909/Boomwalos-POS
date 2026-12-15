@@ -62,24 +62,28 @@ class ReportesService
             ->selectRaw('SUM(detalles_pedido.precio_unitario * detalles_pedido.cantidad) as total_ventas, COUNT(DISTINCT detalles_pedido.pedido_id) as cantidad_pedidos')
             ->first();
 
-        $totalDescuentos = (float) Pedido::query()
+        $totalesPedido = Pedido::query()
             ->whereIn('estado_comercial', [
                 EstadoComercialPedido::COBRADO->value,
                 EstadoComercialPedido::CERRADO->value,
             ])
             ->whereBetween('created_at', [$desde, $hasta])
             ->whereIn('establecimiento_id', $ids)
-            ->sum('descuento_monto');
+            ->selectRaw('COALESCE(SUM(descuento_monto), 0) as total_descuentos, COALESCE(SUM(propina_monto), 0) as total_propinas')
+            ->first();
 
         $ventasBrutas = round((float) ($result->total_ventas ?? 0), 2);
-        $totalDescuentos = round($totalDescuentos, 2);
+        $totalDescuentos = round((float) ($totalesPedido->total_descuentos ?? 0), 2);
+        $totalPropinas = round((float) ($totalesPedido->total_propinas ?? 0), 2);
         $total = round(max(0, $ventasBrutas - $totalDescuentos), 2);
         $cantidad = (int) ($result->cantidad_pedidos ?? 0);
 
         return [
             'ventas_brutas' => $ventasBrutas,
             'total_descuentos' => $totalDescuentos,
+            'total_propinas' => $totalPropinas,
             'total_ventas' => $total,
+            'total_cobrado' => round($total + $totalPropinas, 2),
             'cantidad_pedidos' => $cantidad,
             'ticket_promedio' => $cantidad > 0 ? round($total / $cantidad, 2) : 0.0,
         ];
@@ -254,7 +258,9 @@ class ReportesService
         return [
             'ventas_brutas' => $resumen['ventas_brutas'],
             'total_descuentos' => $resumen['total_descuentos'],
+            'total_propinas' => $resumen['total_propinas'],
             'ventas_netas' => $resumen['total_ventas'],
+            'total_cobrado' => $resumen['total_cobrado'],
             'ventas_efectivo' => $ventasEfectivo,
             'ventas_tarjeta' => $ventasTarjeta,
             'cantidad_pedidos' => $resumen['cantidad_pedidos'],
@@ -304,6 +310,7 @@ class ReportesService
 
         $ventasBrutas = 0.0;
         $totalDescuentos = 0.0;
+        $totalPropinas = 0.0;
         $cantidadPedidos = count($pedidoIds);
 
         if ($pedidoIds !== []) {
@@ -313,9 +320,13 @@ class ReportesService
                 ->selectRaw('COALESCE(SUM(precio_unitario * cantidad), 0) as total')
                 ->value('total'), 2);
 
-            $totalDescuentos = round((float) Pedido::query()
+            $totalesPedido = Pedido::query()
                 ->whereIn('id', $pedidoIds)
-                ->sum('descuento_monto'), 2);
+                ->selectRaw('COALESCE(SUM(descuento_monto), 0) as total_descuentos, COALESCE(SUM(propina_monto), 0) as total_propinas')
+                ->first();
+
+            $totalDescuentos = round((float) ($totalesPedido->total_descuentos ?? 0), 2);
+            $totalPropinas = round((float) ($totalesPedido->total_propinas ?? 0), 2);
         }
 
         $ventasNetas = round(max(0.0, $ventasBrutas - $totalDescuentos), 2);
@@ -385,7 +396,9 @@ class ReportesService
             'financiero' => [
                 'ventas_brutas' => $ventasBrutas,
                 'total_descuentos' => $totalDescuentos,
+                'total_propinas' => $totalPropinas,
                 'ventas_netas' => $ventasNetas,
+                'total_cobrado' => round($ventasNetas + $totalPropinas, 2),
                 'ventas_efectivo' => $ventasEfectivo,
                 'ventas_tarjeta' => $ventasTarjeta,
                 'cantidad_pedidos' => $cantidadPedidos,

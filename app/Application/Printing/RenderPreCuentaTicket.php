@@ -80,15 +80,24 @@ class RenderPreCuentaTicket
 
         $subtotal = $pedido->subtotal();
         $descuento = $pedido->descuentoMonto();
+        $propina = $pedido->propinaMonto();
         $total = $pedido->total();
 
-        if ($descuento > 0) {
+        if ($descuento > 0 || $propina > 0) {
             $lines[] = $this->row('SUBTOTAL:', $this->money($subtotal));
-            $lines[] = $this->row($pedido->descuentoLabel().':', '-'.$this->money($descuento));
+            if ($descuento > 0) {
+                $lines[] = $this->row('DESCUENTO ('.$pedido->descuentoLabel().'):', '-'.$this->money($descuento));
+            }
+            if ($propina > 0) {
+                $lines[] = $this->row(strtoupper($pedido->propinaLabel()).':', '+'.$this->money($propina));
+            }
         }
 
         $lines[] = $this->row('TOTAL A PAGAR:', $this->money($total));
         $lines[] = $sepDouble;
+        if ($propina > 0) {
+            $lines[] = $this->center('Propina voluntaria: puede pedir quitarla.');
+        }
         $lines[] = $this->center('Revise su detalle antes de pagar.');
         $lines[] = $this->center('Solicite su factura o CCF en caja.');
         $lines[] = $sep;

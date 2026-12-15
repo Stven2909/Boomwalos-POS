@@ -206,6 +206,27 @@ class ChargeOrder extends PosPage
         }
     }
 
+    public function togglePropina(): void
+    {
+        try {
+            $activar = ! $this->pedido->propinaActiva();
+            $this->pedido = app(PedidoService::class)->setTip($this->pedido, $activar, auth()->user());
+            $this->refreshPedido();
+            if ($this->metodoPago === MetodoPago::TARJETA->value) {
+                $this->montoRecibido = number_format($this->total, 2, '.', '');
+            }
+            $this->feedback = null;
+            $pct = rtrim(rtrim(number_format((float) config('pos.propina_porcentaje_default', 10.0), 2, '.', ''), '0'), '.');
+            $this->preCuentaFeedback = $activar
+                ? "Propina ({$pct}%) agregada al cobro."
+                : 'Propina retirada del cobro.';
+        } catch (ValidationException $exception) {
+            $this->feedback = collect($exception->errors())->flatten()->first() ?? 'No se pudo actualizar la propina.';
+        } catch (\Throwable $exception) {
+            $this->feedback = $exception->getMessage();
+        }
+    }
+
     public function abrirModalDescuento(): void
     {
         $this->descuentoTipo = (string) ($this->pedido->descuento_tipo ?: 'PORCENTAJE');
@@ -597,9 +618,19 @@ class ChargeOrder extends PosPage
         return $this->pedido->descuentoMonto();
     }
 
+    public function getPropinaActivaProperty(): bool
+    {
+        return $this->pedido->propinaActiva();
+    }
+
+    public function getPropinaMontoProperty(): float
+    {
+        return $this->pedido->propinaMonto();
+    }
+
     public function getTotalProperty(): float
     {
-        return round(max(0.0, $this->subtotal - $this->descuentoMonto), 2);
+        return round(max(0.0, $this->subtotal - $this->descuentoMonto) + $this->propinaMonto, 2);
     }
 
     public function getChangeProperty(): float

@@ -3,6 +3,8 @@
 namespace App\Application\Printing;
 
 use App\Models\ConfiguracionFiscal;
+use App\Models\Pago;
+use App\Models\Pedido;
 use App\Models\SesionCaja;
 use App\Models\User;
 
@@ -31,10 +33,24 @@ class RenderCorteCaja
         $lineas[] = 'Fecha: '.now()->setTimezone(self::TZ)->format('d/m/Y H:i');
         $lineas[] = str_repeat('-', 32);
 
+        $pedidoIds = Pago::query()
+            ->where('sesion_caja_id', $sesion->getKey())
+            ->pluck('pedido_id')
+            ->filter()
+            ->unique()
+            ->all();
+
+        $totalPropinas = $pedidoIds !== []
+            ? round((float) Pedido::query()->whereIn('id', $pedidoIds)->sum('propina_monto'), 2)
+            : 0.0;
+
         $lineas[] = 'Monto inicial      $'.number_format((float) $sesion->monto_inicial, 2);
         $lineas[] = 'Ventas efectivo    $'.number_format((float) $sesion->total_efectivo, 2);
         $lineas[] = 'Ventas tarjeta     $'.number_format((float) $sesion->total_tarjeta, 2);
-        $lineas[] = 'TOTAL VENTAS       $'.number_format((float) $sesion->total_ventas, 2);
+        $lineas[] = 'TOTAL COBRADO      $'.number_format((float) $sesion->total_ventas, 2);
+        if ($totalPropinas > 0.0) {
+            $lineas[] = '  (Incl. propinas) $'.number_format($totalPropinas, 2);
+        }
         $lineas[] = 'Gastos caja       -$'.number_format((float) ($sesion->total_gastos ?? 0), 2);
         $lineas[] = 'Efectivo esperado  $'.number_format((float) $sesion->efectivo_esperado, 2);
         $lineas[] = 'Efectivo contado   $'.number_format((float) $sesion->efectivo_contado, 2);

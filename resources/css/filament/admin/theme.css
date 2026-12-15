@@ -7204,3 +7204,51 @@ body:has(.bw-pos-order-page) {
     gap: 8px;
     text-decoration: none;
 }
+
+.bw-pos-tip-row {
+    color: #15803d;
+    font-weight: 700;
+}
+
+.bw-pos-tip-actions-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 8px;
+}
+
+.bw-pos-tip-actions-row .bw-pos-precuenta-btn {
+    margin-top: 0;
+}
+
+.bw-pos-tip-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 40px;
+    padding: 8px 10px;
+    border: 1.5px solid #bbf7d0;
+    border-radius: 10px;
+    background: #f0fdf4;
+    color: #166534;
+    font-size: 12.5px;
+    font-weight: 750;
+    cursor: pointer;
+    transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.bw-pos-tip-toggle:hover {
+    background: #dcfce7;
+    border-color: #22c55e;
+}
+
+.bw-pos-tip-toggle.is-active {
+    border-color: #fecaca;
+    background: #fef2f2;
+    color: #b91c1c;
+}
+
+.bw-pos-tip-toggle.is-active:hover {
+    background: #fee2e2;
+    border-color: #ef4444;
+}

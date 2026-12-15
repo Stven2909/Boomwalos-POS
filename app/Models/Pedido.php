@@ -31,6 +31,9 @@ class Pedido extends Model
         'descuento_monto',
         'descuento_motivo',
         'descuento_aplicado_por_id',
+        'propina_activa',
+        'propina_porcentaje',
+        'propina_monto',
     ];
 
     protected function casts(): array
@@ -43,6 +46,9 @@ class Pedido extends Model
             'fecha_codigo' => 'date',
             'descuento_valor' => 'decimal:2',
             'descuento_monto' => 'decimal:2',
+            'propina_activa' => 'boolean',
+            'propina_porcentaje' => 'decimal:2',
+            'propina_monto' => 'decimal:2',
         ];
     }
 
@@ -165,8 +171,44 @@ class Pedido extends Model
         return 'Fijo';
     }
 
-    public function total(): float
+    public function consumoNeto(): float
     {
         return round(max(0.0, $this->subtotal() - $this->descuentoMonto()), 2);
+    }
+
+    public function propinaActiva(): bool
+    {
+        return (bool) ($this->propina_activa ?? false) && (float) ($this->propina_porcentaje ?? 0.0) > 0.0;
+    }
+
+    public function propinaPorcentaje(): float
+    {
+        return round((float) ($this->propina_porcentaje ?? 0.0), 2);
+    }
+
+    public function propinaMonto(): float
+    {
+        if (! $this->propinaActiva()) {
+            return 0.0;
+        }
+
+        $base = $this->consumoNeto();
+        if ($base <= 0.0) {
+            return 0.0;
+        }
+
+        return round($base * ($this->propinaPorcentaje() / 100.0), 2);
+    }
+
+    public function propinaLabel(): string
+    {
+        $pct = rtrim(rtrim(number_format($this->propinaPorcentaje(), 2, '.', ''), '0'), '.');
+
+        return "Propina ({$pct}%)";
+    }
+
+    public function total(): float
+    {
+        return round($this->consumoNeto() + $this->propinaMonto(), 2);
     }
 }
