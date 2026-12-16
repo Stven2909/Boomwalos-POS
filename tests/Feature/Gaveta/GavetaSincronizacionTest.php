@@ -2,9 +2,11 @@
 
 namespace Tests\Feature\Gaveta;
 
+use App\Application\Printing\RenderCorteCaja;
 use App\Contracts\EstablishmentContextInterface;
 use App\Enums\TipoConexionImpresora;
 use App\Enums\TipoImpresora;
+use App\Enums\TipoTrabajoImpresion;
 use App\Filament\Pages\Cash\CloseSession;
 use App\Filament\Pages\Cash\OpenSession;
 use App\Jobs\RegistradoraAbrirJob;
@@ -16,6 +18,7 @@ use App\Models\SesionCaja;
 use App\Models\User;
 use App\Services\CierreCajaService;
 use App\Services\ConfiguracionService;
+use App\Services\Gaveta\PulseGavetaDriver;
 use App\Services\Gaveta\RegistradoraSincronizacionService;
 use Database\Seeders\RolesPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -155,9 +158,39 @@ class GavetaSincronizacionTest extends TestCase
         Queue::assertPushed(
             RegistradoraCierreJob::class,
             fn (RegistradoraCierreJob $job) => $job->sesionCajaId === $sesion->getKey()
-                && $job->impresoraId === $impresora->getKey(),
+                && $job->impresoraId === $impresora->getKey()
+                && $job->abrirGaveta === true,
         );
         $this->assertSame(1, $this->eventos('gaveta_cerrada'));
+    }
+
+    public function test_cerrar_turno_en_modo_manual_imprime_corte_sin_abrir_gaveta(): void
+    {
+        $impresora = $this->impresoraTicket();
+        $this->setModo(RegistradoraSincronizacionService::MODO_MANUAL);
+
+        $sesion = $this->openSession();
+        $cerrada = app(CierreCajaService::class)->cerrar($sesion, '50.00', $this->cashier);
+
+        $this->assertNotNull($cerrada->fecha_cierre);
+        Queue::assertPushed(
+            RegistradoraCierreJob::class,
+            fn (RegistradoraCierreJob $job) => $job->sesionCajaId === $sesion->getKey()
+                && $job->impresoraId === $impresora->getKey()
+                && $job->abrirGaveta === false,
+        );
+
+        $gavetaMock = \Mockery::mock(PulseGavetaDriver::class);
+        $gavetaMock->shouldNotReceive('abrir');
+
+        $job = new RegistradoraCierreJob($sesion->getKey(), $this->cashier->getKey(), $impresora->getKey(), false);
+        $job->handle(app(RenderCorteCaja::class), $gavetaMock);
+
+        $this->assertDatabaseHas('trabajo_impresion', [
+            'impresora_id' => $impresora->getKey(),
+            'tipo_trabajo' => TipoTrabajoImpresion::CORTE_CAJA->value,
+        ]);
+        $this->assertSame(1, $this->eventos('corte_impreso'));
     }
 
     public function test_cerrar_turno_auto_sin_impresora_no_rompe_el_cierre(): void

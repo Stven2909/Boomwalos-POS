@@ -6891,10 +6891,24 @@ body:has(.bw-pos-order-page) {
 }
 
 .bw-pos-discount-trigger-row {
-    display: flex;
-    align-items: center;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
-    margin: 8px 0;
+    margin: 4px 0 6px;
+}
+
+.bw-pos-discount-trigger-row > .bw-pos-email-btn {
+    width: 100%;
+    min-width: 0;
+    min-height: 40px;
+    padding: 6px 10px;
+    white-space: normal;
+    text-align: center;
+    line-height: 1.2;
+}
+
+.bw-pos-discount-trigger-row > .bw-pos-email-btn.is-full {
+    grid-column: 1 / -1;
 }
 
 .bw-pos-discount-btn {

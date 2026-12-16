@@ -29,6 +29,7 @@ class RegistradoraCierreJob implements ShouldQueue
         public readonly int $sesionCajaId,
         public readonly int $actorId,
         public readonly int $impresoraId,
+        public readonly bool $abrirGaveta = true,
     ) {}
 
     public function handle(RenderCorteCaja $renderer, PulseGavetaDriver $gaveta): void
@@ -58,7 +59,9 @@ class RegistradoraCierreJob implements ShouldQueue
 
             ProcessPrintJob::dispatch($trabajo->getKey());
 
-            $gaveta->abrir($impresora);
+            if ($this->abrirGaveta) {
+                $gaveta->abrir($impresora);
+            }
 
             EventoAuditoria::create([
                 'entidad_tipo' => SesionCaja::class,

@@ -262,15 +262,15 @@
                 </div>
 
                 <div class="bw-pos-discount-trigger-row">
-                    <button type="button" wire:click="togglePropina" wire:loading.attr="disabled" class="bw-pos-email-btn {{ $this->propinaActiva ? 'is-clear' : '' }}">
+                    <button type="button" wire:click="togglePropina" wire:loading.attr="disabled" class="bw-pos-email-btn {{ $this->propinaActiva ? 'is-clear' : '' }} {{ $this->descuentoMonto <= 0 ? 'is-full' : '' }}">
                         <span>{{ $this->propinaActiva ? 'Quitar propina ('.rtrim(rtrim(number_format($pedido->propinaPorcentaje(), 2, '.', ''), '0'), '.').'%)' : '+ Propina ('.rtrim(rtrim(number_format((float) config('pos.propina_porcentaje_default', 10), 2, '.', ''), '0'), '.').'%)' }}</span>
                     </button>
                     <button type="button" wire:click="printPreCuenta" wire:loading.attr="disabled" class="bw-pos-email-btn">
-                        <x-heroicon-o-document-text class="h-4 w-4" aria-hidden="true" />
+                        <x-heroicon-o-document-text class="h-4 w-4 shrink-0" aria-hidden="true" />
                         <span>Pre-cuenta</span>
                     </button>
                     <button type="button" wire:click="abrirModalDescuento" class="bw-pos-email-btn">
-                        <x-heroicon-o-tag class="h-4 w-4" aria-hidden="true" />
+                        <x-heroicon-o-tag class="h-4 w-4 shrink-0" aria-hidden="true" />
                         <span>{{ $this->descuentoMonto > 0 ? 'Editar descuento' : 'Descuento (Admin)' }}</span>
                     </button>
                     @if ($this->descuentoMonto > 0)

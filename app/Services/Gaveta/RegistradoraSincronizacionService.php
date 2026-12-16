@@ -80,11 +80,16 @@ class RegistradoraSincronizacionService
 
         $impresora = $this->impresoraGaveta((int) $sesion->establecimiento_id);
 
-        if ($this->esAutomatico() && $impresora) {
+        if ($impresora) {
             try {
-                RegistradoraCierreJob::dispatch($sesion->getKey(), $actor->getKey(), $impresora->getKey());
+                RegistradoraCierreJob::dispatch(
+                    $sesion->getKey(),
+                    $actor->getKey(),
+                    $impresora->getKey(),
+                    $this->esAutomatico(),
+                );
             } catch (Throwable $e) {
-                Log::warning("No se pudo encolar el cierre de la gaveta: {$e->getMessage()}");
+                Log::warning("No se pudo encolar el cierre de caja: {$e->getMessage()}");
             }
         }
     }
