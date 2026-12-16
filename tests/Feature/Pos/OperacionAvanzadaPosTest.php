@@ -582,7 +582,7 @@ class OperacionAvanzadaPosTest extends TestCase
         $this->assertEquals(1.60, $mesaPedido->propinaMonto());
         $this->assertEquals(17.60, $mesaPedido->total());
 
-        // Pre-cuenta incluye propina sugerida y nota voluntaria
+        // Pre-cuenta incluye propina sin el aviso de "Propina voluntaria"
         Livewire::test(OrderEntry::class, ['pedido' => $mesaPedido])
             ->call('printPreCuenta')
             ->assertHasNoErrors();
@@ -596,7 +596,7 @@ class OperacionAvanzadaPosTest extends TestCase
         $this->assertStringContainsString('PROPINA (10%):', $preCuenta->contenido);
         $this->assertStringContainsString('+$1.60', $preCuenta->contenido);
         $this->assertStringContainsString('$17.60', $preCuenta->contenido);
-        $this->assertStringContainsString('Propina voluntaria', $preCuenta->contenido);
+        $this->assertStringNotContainsString('Propina voluntaria', $preCuenta->contenido);
 
         // Pasar a caja: cajero puede quitarla con 1 toque (sin PIN) y volverla a activar
         $pedidoService->sendToCashRegister($mesaPedido->fresh(), $this->cashier);

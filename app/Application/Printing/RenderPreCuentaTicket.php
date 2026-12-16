@@ -95,9 +95,6 @@ class RenderPreCuentaTicket
 
         $lines[] = $this->row('TOTAL A PAGAR:', $this->money($total));
         $lines[] = $sepDouble;
-        if ($propina > 0) {
-            $lines[] = $this->center('Propina voluntaria: puede pedir quitarla.');
-        }
         $lines[] = $this->center('Revise su detalle antes de pagar.');
         $lines[] = $this->center('Solicite su factura o CCF en caja.');
         $lines[] = $sep;
