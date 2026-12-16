@@ -152,10 +152,19 @@ class PrintMonitor extends Page
             : $context->accessible()->pluck('id')->all();
 
         return TrabajoImpresion::query()
-            ->where(function (Builder $query) use ($establishmentIds) {
+            ->where(function (Builder $query) use ($establishmentIds): void {
                 $query
                     ->whereHas('pedido', fn (Builder $sub) => $sub->whereIn('establecimiento_id', $establishmentIds))
                     ->orWhereHas('impresora', fn (Builder $sub) => $sub->whereIn('establecimiento_id', $establishmentIds));
+
+                // Trabajos sin pedido (el CORTE_CAJA del cierre de turno) que salen por
+                // una impresora global: la impresora no pertenece a una sucursal
+                // concreta, así que el trabajo se muestra en la sucursal activa.
+                if ($establishmentIds !== []) {
+                    $query->orWhere(fn (Builder $sub) => $sub
+                        ->whereNull('pedido_id')
+                        ->whereHas('impresora', fn (Builder $printer) => $printer->whereNull('establecimiento_id')));
+                }
             });
     }
 }
