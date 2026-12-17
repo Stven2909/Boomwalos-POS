@@ -93,6 +93,18 @@ class OrderEntry extends PosPage
 
     public string $selectedMasa = '';
 
+    public bool $noteModalOpen = false;
+
+    public string $noteScope = 'line';
+
+    public ?int $noteTargetLineId = null;
+
+    public string $noteTargetTitle = '';
+
+    public string $noteDraft = '';
+
+    public ?string $noteError = null;
+
     public string $comboMasa = '';
 
     public bool $mesaModalOpen = false;
@@ -1494,6 +1506,82 @@ class OrderEntry extends PosPage
             'detalles.combo',
             'detalles.tanda',
         ]);
+    }
+
+    public function openLineNoteModal(int $lineId): void
+    {
+        if ($this->isReadOnly) {
+            return;
+        }
+
+        $line = $this->pendingLine($lineId);
+        if (! $line) {
+            return;
+        }
+
+        $this->noteScope = 'line';
+        $this->noteTargetLineId = $line->getKey();
+        $this->noteTargetTitle = (string) ($line->combo?->nombre ?? $line->producto?->nombre ?? 'Producto');
+        $this->noteDraft = (string) data_get($line->configuracion_producto, 'nota', '');
+        $this->noteError = null;
+        $this->noteModalOpen = true;
+    }
+
+    public function openOrderCommentModal(): void
+    {
+        if ($this->isReadOnly) {
+            return;
+        }
+
+        $this->noteScope = 'order';
+        $this->noteTargetLineId = null;
+        $this->noteTargetTitle = 'Comentario general de la orden';
+        $this->noteDraft = (string) ($this->pedido->comentario_cocina ?? '');
+        $this->noteError = null;
+        $this->noteModalOpen = true;
+    }
+
+    public function closeNoteModal(): void
+    {
+        $this->noteModalOpen = false;
+        $this->noteTargetLineId = null;
+        $this->noteTargetTitle = '';
+        $this->noteDraft = '';
+        $this->noteError = null;
+    }
+
+    public function saveKitchenNote(?string $texto = null): void
+    {
+        $this->noteError = null;
+        $contenido = $texto !== null ? $texto : $this->noteDraft;
+
+        try {
+            if ($this->noteScope === 'order') {
+                app(PedidoService::class)->setOrderKitchenComment($this->pedido, $contenido, auth()->user());
+                $this->feedback = trim($contenido) === ''
+                    ? 'Comentario general de la orden eliminado.'
+                    : 'Comentario general guardado para cocina.';
+            } else {
+                $line = $this->noteTargetLineId ? $this->pendingLine($this->noteTargetLineId) : null;
+                if (! $line) {
+                    $this->noteError = 'El producto ya no está pendiente de enviar a cocina.';
+
+                    return;
+                }
+
+                app(PedidoService::class)->setLineNote($this->pedido, $line, $contenido, auth()->user());
+                $this->feedback = trim($contenido) === ''
+                    ? 'Comentario del producto eliminado.'
+                    : 'Comentario guardado para cocina.';
+            }
+
+            $this->closeNoteModal();
+            $this->refreshPedido();
+        } catch (ValidationException $exception) {
+            $this->noteError = collect($exception->errors())->flatten()->first() ?? 'No se pudo guardar el comentario.';
+        } catch (\Throwable $exception) {
+            $this->noteError = $exception->getMessage();
+        }
     }
 
     private function availableCombos()

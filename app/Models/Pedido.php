@@ -20,6 +20,7 @@ class Pedido extends Model
         'mesa_id',
         'pedido_origen_id',
         'nombre_cliente',
+        'comentario_cocina',
         'correo_cliente',
         'establecimiento_id',
         'usuario_id',

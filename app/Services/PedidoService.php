@@ -162,6 +162,64 @@ class PedidoService
         });
     }
 
+    public function setOrderKitchenComment(Pedido $pedido, ?string $comentario, User $actor): Pedido
+    {
+        return DB::transaction(function () use ($pedido, $comentario, $actor): Pedido {
+            $pedido = $this->lockPedido($pedido);
+            $this->ensureEditable($pedido);
+
+            $limpio = $this->normalizarComentario($comentario, 200, 'comentario_cocina');
+            $pedido->update(['comentario_cocina' => $limpio]);
+
+            $this->audit($pedido, $actor, 'comentario_cocina_actualizado', [
+                'tiene_comentario' => $limpio !== null,
+            ]);
+
+            return $pedido->fresh();
+        });
+    }
+
+    public function setLineNote(Pedido $pedido, DetallePedido $detalle, ?string $nota, User $actor): DetallePedido
+    {
+        return DB::transaction(function () use ($pedido, $detalle, $nota, $actor): DetallePedido {
+            $pedido = $this->lockPedido($pedido);
+            $this->ensureEditable($pedido);
+
+            $line = $pedido->detalles()
+                ->whereKey($detalle->getKey())
+                ->where('estado_linea', EstadoLineaPedido::ACTIVA->value)
+                ->whereNull('tanda_id')
+                ->lockForUpdate()
+                ->first();
+
+            if (! $line) {
+                throw ValidationException::withMessages([
+                    'nota' => 'Solo puedes editar comentarios en productos pendientes antes de enviarlos a cocina.',
+                ]);
+            }
+
+            $limpia = $this->normalizarComentario($nota, 120, 'nota');
+            $config = is_array($line->configuracion_producto) ? $line->configuracion_producto : [];
+
+            if ($limpia === null) {
+                unset($config['nota']);
+            } else {
+                $config['nota'] = $limpia;
+            }
+
+            $line->update([
+                'configuracion_producto' => $config !== [] ? $config : null,
+            ]);
+
+            $this->audit($pedido, $actor, 'linea_nota_actualizada', [
+                'detalle_id' => $line->getKey(),
+                'tiene_nota' => $limpia !== null,
+            ]);
+
+            return $line->fresh(['producto', 'combo', 'tanda']);
+        });
+    }
+
     public function setCustomerEmail(Pedido $pedido, ?string $correoCliente, User $actor): Pedido
     {
         return DB::transaction(function () use ($pedido, $correoCliente, $actor): Pedido {
@@ -902,6 +960,7 @@ class PedidoService
                 'mesa_id' => $pedido->mesa_id,
                 'pedido_origen_id' => $pedido->getKey(),
                 'nombre_cliente' => $this->normalizarNombreCliente($nombreCliente),
+                'comentario_cocina' => $pedido->comentario_cocina,
                 'establecimiento_id' => $establecimientoId,
                 'usuario_id' => $pedido->usuario_id ?? $actor->getKey(),
                 'origen_pedido' => $pedido->origen_pedido ?? OrigenPedido::CAJA,
@@ -1528,6 +1587,29 @@ class PedidoService
         }
 
         return $nombre;
+    }
+
+    private function normalizarComentario(?string $texto, int $maxLength, string $field): ?string
+    {
+        if ($texto === null) {
+            return null;
+        }
+
+        $limpio = preg_replace('/[\x00-\x1F\x7F]/u', ' ', $texto) ?? '';
+        $limpio = preg_replace('/\s+/u', ' ', $limpio) ?? '';
+        $limpio = trim($limpio);
+
+        if ($limpio === '') {
+            return null;
+        }
+
+        if (mb_strlen($limpio) > $maxLength) {
+            throw ValidationException::withMessages([
+                $field => "El comentario no puede superar los {$maxLength} caracteres.",
+            ]);
+        }
+
+        return $limpio;
     }
 
     private function lockPedido(Pedido $pedido): Pedido

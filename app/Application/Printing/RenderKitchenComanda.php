@@ -61,6 +61,11 @@ class RenderKitchenComanda
                 $lineas[] = '    Masa: '.$masaLinea;
             }
 
+            $notaLinea = trim((string) data_get($detalle->configuracion_producto, 'nota', ''));
+            if ($notaLinea !== '') {
+                $lineas[] = '    '.mb_strtoupper($notaLinea);
+            }
+
             foreach ($detalle->seleccion_combo ?? [] as $grupo) {
                 foreach ($grupo['items'] ?? [] as $item) {
                     $cantidadItem = (int) $detalle->cantidad * (int) ($item['cantidad'] ?? 0);
@@ -75,6 +80,12 @@ class RenderKitchenComanda
                     $lineas[] = '    * '.mb_strtoupper((string) $notaDetalle->notaCocina->nombre);
                 }
             }
+        }
+
+        $comentarioGeneral = trim((string) ($pedido->comentario_cocina ?? ''));
+        if ($comentarioGeneral !== '') {
+            $lineas[] = '-------------------------';
+            $lineas[] = 'NOTA: '.mb_strtoupper($comentarioGeneral);
         }
 
         $lineas[] = '';

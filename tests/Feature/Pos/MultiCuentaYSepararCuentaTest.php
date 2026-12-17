@@ -14,6 +14,7 @@ use App\Enums\TipoImpresora;
 use App\Enums\TipoPedido;
 use App\Enums\TipoTrabajoImpresion;
 use App\Filament\Pages\Pos\ChargeOrder;
+use App\Filament\Pages\Pos\OrderEntry;
 use App\Filament\Pages\Pos\TableSelection;
 use App\Models\Categoria;
 use App\Models\Establecimiento;
@@ -281,5 +282,77 @@ class MultiCuentaYSepararCuentaTest extends TestCase
 
         $this->expectException(ValidationException::class);
         $pedidoService->splitOrder($pedido->fresh(), [$linea->getKey() => 2], $this->cashier);
+    }
+
+    public function test_comentarios_por_producto_y_orden_salen_en_comandas_de_cocina_pupusas_y_bar(): void
+    {
+        $this->actingAs($this->cashier);
+        $pedidoService = app(PedidoService::class);
+
+        Impresora::create([
+            'nombre' => 'Bar Virtual',
+            'tipo' => TipoImpresora::COMANDA,
+            'area' => AreaPreparacion::BAR,
+            'conexion' => TipoConexionImpresora::PDF,
+            'establecimiento_id' => $this->establishment->getKey(),
+            'activa' => true,
+        ]);
+
+        Impresora::create([
+            'nombre' => 'Pupusas Virtual',
+            'tipo' => TipoImpresora::COMANDA,
+            'area' => AreaPreparacion::PUPUSAS,
+            'conexion' => TipoConexionImpresora::PDF,
+            'establecimiento_id' => $this->establishment->getKey(),
+            'activa' => true,
+        ]);
+
+        $catPupusas = Categoria::create(['nombre' => 'Pupusas', 'area' => AreaPreparacion::PUPUSAS]);
+        $pupusa = Producto::create([
+            'categoria_id' => $catPupusas->getKey(),
+            'nombre' => 'Pupusa Revuelta',
+            'precio' => 1.25,
+            'disponibilidad' => DisponibilidadProducto::DISPONIBLE,
+        ]);
+
+        $pedido = $pedidoService->startOrder(TipoPedido::MESA, $this->cashier, $this->mesa->getKey(), nombreCliente: 'Melgar Chacon');
+        $lineaBurrito = $pedidoService->addProduct($pedido, $this->burrito, $this->cashier);
+        $lineaSoda = $pedidoService->addProduct($pedido, $this->soda, $this->cashier);
+        $lineaPupusa = $pedidoService->addProduct($pedido, $pupusa, $this->cashier);
+
+        // Guardar comentarios desde OrderEntry (por producto y general de orden)
+        Livewire::test(OrderEntry::class, ['pedido' => $pedido->fresh()])
+            ->call('openLineNoteModal', $lineaBurrito->getKey())
+            ->assertSet('noteModalOpen', true)
+            ->call('saveKitchenNote', 'SIN AGUACATE')
+            ->assertSet('noteModalOpen', false)
+            ->call('openLineNoteModal', $lineaSoda->getKey())
+            ->call('saveKitchenNote', 'SIN HIELO')
+            ->call('openLineNoteModal', $lineaPupusa->getKey())
+            ->call('saveKitchenNote', 'BIEN DORADA')
+            ->call('openOrderCommentModal')
+            ->call('saveKitchenNote', 'SERVIR TODO JUNTO');
+
+        // Agregar otro burrito sin nota NO debe fusionarse con el que tiene nota
+        $pedidoService->addProduct($pedido->fresh(), $this->burrito, $this->cashier);
+        $this->assertSame(2, $pedido->fresh()->detalles()->where('producto_id', $this->burrito->getKey())->count());
+
+        $jobs = $pedidoService->sendPendingBatch($pedido->fresh(), $this->cashier);
+        $this->assertCount(3, $jobs);
+
+        $cocina = $jobs->firstWhere('area', AreaPreparacion::COCINA);
+        $this->assertStringContainsString('1   BURRITO DE RES', $cocina->contenido);
+        $this->assertStringContainsString('    SIN AGUACATE', $cocina->contenido);
+        $this->assertStringContainsString('NOTA: SERVIR TODO JUNTO', $cocina->contenido);
+
+        $bar = $jobs->firstWhere('area', AreaPreparacion::BAR);
+        $this->assertStringContainsString('1   SODA', $bar->contenido);
+        $this->assertStringContainsString('    SIN HIELO', $bar->contenido);
+        $this->assertStringContainsString('NOTA: SERVIR TODO JUNTO', $bar->contenido);
+
+        $pupusas = $jobs->firstWhere('area', AreaPreparacion::PUPUSAS);
+        $this->assertStringContainsString('1   PUPUSA REVUELTA', $pupusas->contenido);
+        $this->assertStringContainsString('    BIEN DORADA', $pupusas->contenido);
+        $this->assertStringContainsString('NOTA: SERVIR TODO JUNTO', $pupusas->contenido);
     }
 }

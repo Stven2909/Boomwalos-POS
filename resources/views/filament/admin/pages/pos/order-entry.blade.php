@@ -131,6 +131,18 @@
                         </span>
                     </button>
                     @endif
+
+                    @if (! $this->isReadOnly)
+                    <button
+                        type="button"
+                        wire:click="openOrderCommentModal"
+                        class="bw-pos-customer-pill bw-pos-note-pill {{ filled($pedido->comentario_cocina) ? 'has-note' : '' }}"
+                        title="{{ filled($pedido->comentario_cocina) ? 'Nota orden: ' . $pedido->comentario_cocina : 'Agregar comentario general para cocina, pupusas o bar' }}"
+                    >
+                        <x-heroicon-o-chat-bubble-left-ellipsis class="h-4 w-4" aria-hidden="true" />
+                        <span>{{ filled($pedido->comentario_cocina) ? 'Nota orden ✓' : 'Nota orden' }}</span>
+                    </button>
+                    @endif
                 </div>
 
                 <!-- RECALL TOUCH TRIGGER (ALPINE 0ms) -->
@@ -293,6 +305,16 @@
 
                 <!-- LISTA DE PRODUCTOS DEL TICKET CON STEPPERS AGRANDADOS (36px) -->
                 <div class="bw-pos-summary-lines">
+                    @if (filled($pedido->comentario_cocina))
+                        <button
+                            type="button"
+                            @if (! $this->isReadOnly) wire:click="openOrderCommentModal" @endif
+                            class="bw-pos-order-note-banner"
+                        >
+                            <x-heroicon-o-chat-bubble-left-ellipsis class="h-4 w-4 shrink-0" aria-hidden="true" />
+                            <span><strong>Nota orden:</strong> {{ mb_strtoupper($pedido->comentario_cocina) }}</span>
+                        </button>
+                    @endif
                     @forelse ($this->pendingDetails as $line)
                         <div wire:key="line-{{ $line->getKey() }}" class="bw-pos-summary-line">
                             <div class="bw-pos-line-info">
@@ -302,6 +324,12 @@
                                 @endif
                                 @if (data_get($line->configuracion_producto, 'masa.nombre'))
                                     <span class="bw-pos-line-option"><x-heroicon-o-adjustments-horizontal class="h-3.5 w-3.5" /> Masa: {{ data_get($line->configuracion_producto, 'masa.nombre') }}</span>
+                                @endif
+                                @if (filled(data_get($line->configuracion_producto, 'nota')))
+                                    <span class="bw-pos-line-note-tag">
+                                        <x-heroicon-o-chat-bubble-left-ellipsis class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                        <span>{{ mb_strtoupper((string) data_get($line->configuracion_producto, 'nota')) }}</span>
+                                    </span>
                                 @endif
                                 <span>{{ $this->money($line->precio_unitario) }} c/u</span>
                             </div>
@@ -323,6 +351,15 @@
                                         <x-heroicon-o-pencil-square class="h-4 w-4" />
                                     </button>
                                 @endif
+                                <button
+                                    type="button"
+                                    wire:click="openLineNoteModal({{ $line->getKey() }})"
+                                    class="bw-pos-btn-step is-note {{ filled(data_get($line->configuracion_producto, 'nota')) ? 'has-note' : '' }}"
+                                    title="Agregar o editar comentario para cocina"
+                                    aria-label="Comentario para {{ $line->combo?->nombre ?? $line->producto?->nombre }}"
+                                >
+                                    <x-heroicon-o-chat-bubble-left-ellipsis class="h-4 w-4" />
+                                </button>
                                 <button type="button" wire:click="openPriceModal({{ $line->getKey() }})" class="bw-pos-btn-step is-edit" title="Cambiar precio (solo administrador)" aria-label="Cambiar precio de {{ $line->combo?->nombre ?? $line->producto?->nombre }}">
                                     <x-heroicon-o-currency-dollar class="h-4 w-4" />
                                 </button>
@@ -350,6 +387,12 @@
                                     <strong>{{ $line->combo?->nombre ?? $line->producto?->nombre }}</strong>
                                     @if ($line->combo_id)
                                         <span>{{ $this->comboLineSummary($line) }}</span>
+                                    @endif
+                                    @if (filled(data_get($line->configuracion_producto, 'nota')))
+                                        <span class="bw-pos-line-note-tag">
+                                            <x-heroicon-o-chat-bubble-left-ellipsis class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                            <span>{{ mb_strtoupper((string) data_get($line->configuracion_producto, 'nota')) }}</span>
+                                        </span>
                                     @endif
                                     <span>Envío de cocina #{{ $line->tanda_id }} · {{ $line->tanda?->estado?->label() ?? $line->estado_linea?->label() }}</span>
                                 </div>
@@ -1048,6 +1091,101 @@
                         <button type="button" wire:click="confirmPriceOverride" class="bw-pos-primary-button">
                             <x-heroicon-o-check class="h-5 w-5" />
                             <span>Guardar nuevo precio</span>
+                        </button>
+                    </footer>
+                </section>
+            </div>
+        @endif
+
+        @if ($noteModalOpen)
+            @php
+                $noteMaxLen = $noteScope === 'order' ? 200 : 120;
+            @endphp
+            <div
+                class="bw-pos-combo-modal"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="kitchen-note-title"
+                x-data="{
+                    draft: @js($noteDraft),
+                    maxLen: {{ $noteMaxLen }},
+                    appendChip(text) {
+                        const clean = (this.draft || '').trim();
+                        const next = clean === '' ? text : clean + ', ' + text;
+                        if (next.length <= this.maxLen) {
+                            this.draft = next;
+                        }
+                    },
+                    appendKey(ch) {
+                        if ((this.draft || '').length < this.maxLen) {
+                            this.draft = (this.draft || '') + ch;
+                        }
+                    },
+                }"
+            >
+                <button type="button" class="bw-pos-combo-backdrop" wire:click="closeNoteModal" aria-label="Cerrar"></button>
+                <section class="bw-pos-numpad-dialog bw-pos-customer-dialog bw-pos-note-dialog">
+                    <header class="bw-pos-numpad-dialog-header">
+                        <div>
+                            <span class="bw-pos-step-label">{{ $noteScope === 'order' ? 'COMENTARIO GENERAL · TODAS LAS ÁREAS' : 'COMENTARIO PARA COCINA / PUPUSAS / BAR' }}</span>
+                            <h2 id="kitchen-note-title">{{ $noteTargetTitle }}</h2>
+                            <p>Saldrá impreso en la comanda. Usa botones rápidos o escribe con el teclado.</p>
+                        </div>
+                        <button type="button" wire:click="closeNoteModal" class="bw-pos-dialog-close" aria-label="Cerrar">
+                            <x-heroicon-o-x-mark class="h-6 w-6" />
+                        </button>
+                    </header>
+
+                    @if ($noteError)
+                        <div class="bw-pos-feedback is-error" role="alert">{{ $noteError }}</div>
+                    @endif
+
+                    <label class="bw-pos-customer-input-wrap is-active-field">
+                        <x-heroicon-o-chat-bubble-left-ellipsis class="h-5 w-5 shrink-0" aria-hidden="true" />
+                        <input
+                            type="text"
+                            x-model="draft"
+                            maxlength="{{ $noteMaxLen }}"
+                            placeholder="Ej: BC, RES, SIN AGUACATE, POLLO..."
+                            class="bw-pos-customer-input"
+                            autocomplete="off"
+                            @keydown.enter.prevent="$wire.saveKitchenNote(draft)"
+                        >
+                    </label>
+
+                    <div class="bw-pos-note-chips" role="group" aria-label="Comentarios rápidos">
+                        @foreach (['BC', '3/4', 'RES', 'POLLO', 'MIXTO', 'HONGOS', 'CHORIZO', 'SIN AGUACATE', 'SIN CEBOLLA', 'SIN CHILE', 'SIN SALSA', 'SIN HIELO', 'EXTRA QUESO', 'APARTE'] as $chip)
+                            <button type="button" @click="appendChip('{{ $chip }}')" class="bw-pos-note-chip">
+                                {{ $chip }}
+                            </button>
+                        @endforeach
+                    </div>
+
+                    <div class="bw-pos-keyboard bw-pos-note-keyboard" aria-label="Teclado táctil para comentario">
+                        @foreach ([
+                            ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'],
+                            ['Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P'],
+                            ['A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L', 'Ñ'],
+                            ['Z', 'X', 'C', 'V', 'B', 'N', 'M', '/', ','],
+                        ] as $row)
+                            <div class="bw-pos-keyboard-row">
+                                @foreach ($row as $key)
+                                    <button type="button" class="bw-pos-keyboard-key" @click="appendKey('{{ $key }}')">{{ $key }}</button>
+                                @endforeach
+                            </div>
+                        @endforeach
+                        <div class="bw-pos-keyboard-row">
+                            <button type="button" class="bw-pos-keyboard-key is-space" @click="appendKey(' ')">Espacio</button>
+                            <button type="button" class="bw-pos-keyboard-key is-backspace" @click="draft = (draft || '').slice(0, -1)" aria-label="Borrar">⌫</button>
+                            <button type="button" class="bw-pos-keyboard-key is-clear" @click="draft = ''">Limpiar</button>
+                        </div>
+                    </div>
+
+                    <footer class="bw-pos-numpad-dialog-footer bw-pos-customer-footer">
+                        <button type="button" wire:click="closeNoteModal" class="bw-pos-secondary-button">Cancelar</button>
+                        <button type="button" @click="$wire.saveKitchenNote(draft)" class="bw-pos-primary-button">
+                            <x-heroicon-o-check class="h-5 w-5" />
+                            <span>Guardar comentario</span>
                         </button>
                     </footer>
                 </section>
