@@ -167,15 +167,16 @@
         </main>
 
         @if ($occupiedMesaId)
-            <div class="bw-pos-numpad-backdrop" role="presentation" wire:click.self="closeOccupiedMesaModal">
-                <section class="bw-pos-numpad-dialog bw-pos-ccf-dialog" role="dialog" aria-modal="true" aria-labelledby="mesa-accounts-title">
+            <div class="bw-pos-combo-modal" role="dialog" aria-modal="true" aria-labelledby="mesa-accounts-title">
+                <button type="button" class="bw-pos-combo-backdrop" wire:click="closeOccupiedMesaModal" aria-label="Cerrar"></button>
+                <section class="bw-pos-numpad-dialog bw-pos-ccf-dialog">
                     <header class="bw-pos-numpad-dialog-header">
                         <div>
                             <span class="bw-pos-step-label">MESA {{ str_pad((string) $occupiedMesaNumero, 2, '0', STR_PAD_LEFT) }}</span>
                             <h2 id="mesa-accounts-title">Cuentas abiertas en esta mesa</h2>
                         </div>
-                        <button type="button" wire:click="closeOccupiedMesaModal" class="bw-pos-numpad-close" aria-label="Cerrar">
-                            <x-heroicon-o-x-mark class="h-5 w-5" />
+                        <button type="button" wire:click="closeOccupiedMesaModal" class="bw-pos-dialog-close" aria-label="Cerrar">
+                            <x-heroicon-o-x-mark class="h-6 w-6" />
                         </button>
                     </header>
 

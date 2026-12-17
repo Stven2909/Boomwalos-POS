@@ -696,15 +696,16 @@
         @endif
 
         @if ($splitModalOpen)
-            <div class="bw-pos-numpad-backdrop" role="presentation" wire:click.self="cerrarModalSeparar">
-                <section class="bw-pos-numpad-dialog bw-pos-ccf-dialog" role="dialog" aria-modal="true" aria-labelledby="split-modal-title">
+            <div class="bw-pos-combo-modal" role="dialog" aria-modal="true" aria-labelledby="split-modal-title">
+                <button type="button" class="bw-pos-combo-backdrop" wire:click="cerrarModalSeparar" aria-label="Cerrar"></button>
+                <section class="bw-pos-numpad-dialog bw-pos-ccf-dialog">
                     <header class="bw-pos-numpad-dialog-header">
                         <div>
                             <span class="bw-pos-step-label">SEPARAR CUENTA · SIN REENVIAR A COCINA</span>
                             <h2 id="split-modal-title">Elegir productos para la nueva cuenta</h2>
                         </div>
-                        <button type="button" wire:click="cerrarModalSeparar" class="bw-pos-numpad-close" aria-label="Cerrar">
-                            <x-heroicon-o-x-mark class="h-5 w-5" />
+                        <button type="button" wire:click="cerrarModalSeparar" class="bw-pos-dialog-close" aria-label="Cerrar">
+                            <x-heroicon-o-x-mark class="h-6 w-6" />
                         </button>
                     </header>
 
