@@ -847,7 +847,10 @@ class ChargeOrder extends PosPage
                 EstadoComercialPedido::ABIERTO->value,
                 EstadoComercialPedido::PENDIENTE_COBRO->value,
             ])
-            ->with(['detalles' => fn ($q) => $q->where('estado_linea', EstadoLineaPedido::ACTIVA->value)])
+            ->with([
+                'pedidoOrigen:id,codigo_corto',
+                'detalles' => fn ($q) => $q->where('estado_linea', EstadoLineaPedido::ACTIVA->value),
+            ])
             ->orderBy('id')
             ->get();
     }
@@ -882,6 +885,7 @@ class ChargeOrder extends PosPage
     {
         $this->pedido->refresh()->load([
             'mesa',
+            'pedidoOrigen:id,codigo_corto',
             'detalles.producto',
             'detalles.combo',
             'detalles.tanda',

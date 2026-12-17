@@ -67,12 +67,18 @@
                             default => 'is-neutral',
                         };
                     @endphp
-                    <article wire:key="order-{{ $order->getKey() }}" class="bw-pos-order-card">
+                    <article wire:key="order-{{ $order->getKey() }}" class="bw-pos-order-card {{ $order->esCuentaSeparada() ? 'is-split' : '' }}">
                         <span class="bw-pos-order-code">
                             <strong>{{ $order->codigoCortoLabel() ?: 'PEDIDO' }}</strong>
                             <small>{{ $this->orderContextLabel($order) }} · {{ $this->timeLabel($order) }}</small>
                         </span>
                         <span class="bw-pos-order-meta">
+                            @if ($order->esCuentaSeparada())
+                                <span class="bw-pos-split-badge is-compact">
+                                    <x-heroicon-o-arrows-right-left class="h-3 w-3 shrink-0" aria-hidden="true" />
+                                    <span>{{ $order->etiquetaCuentaSeparada() }}</span>
+                                </span>
+                            @endif
                             @if (filled($order->nombre_cliente))
                                 <span class="bw-pos-order-customer">
                                     <x-heroicon-o-user class="h-4 w-4" aria-hidden="true" />

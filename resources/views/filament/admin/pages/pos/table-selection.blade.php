@@ -185,7 +185,7 @@
                             <button
                                 type="button"
                                 wire:click="openMesaOrder({{ $mesaOrder->getKey() }})"
-                                class="bw-pos-mesa-account-card"
+                                class="bw-pos-mesa-account-card {{ $mesaOrder->esCuentaSeparada() ? 'is-split' : '' }}"
                             >
                                 <div class="bw-pos-mesa-account-info">
                                     <strong>
@@ -194,6 +194,12 @@
                                             · {{ $mesaOrder->nombre_cliente }}
                                         @endif
                                     </strong>
+                                    @if ($mesaOrder->esCuentaSeparada())
+                                        <span class="bw-pos-split-badge is-compact">
+                                            <x-heroicon-o-arrows-right-left class="h-3 w-3 shrink-0" aria-hidden="true" />
+                                            <span>{{ $mesaOrder->etiquetaCuentaSeparada() }}</span>
+                                        </span>
+                                    @endif
                                     <span>
                                         {{ $mesaOrder->estado_comercial->label() }}
                                         @if ($mesaOrder->tipo_pedido === \App\Enums\TipoPedido::PARA_LLEVAR)

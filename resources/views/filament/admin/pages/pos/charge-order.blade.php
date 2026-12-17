@@ -36,9 +36,17 @@
 
         <main class="bw-pos-charge-main">
             <section class="bw-pos-charge-content" aria-labelledby="charge-title">
-                <div class="bw-pos-charge-heading">
+                <div class="bw-pos-charge-heading {{ $pedido->esCuentaSeparada() ? 'is-split-account' : '' }}">
                     <div>
-                        <h1 id="charge-title">Cobrar cuenta</h1>
+                        <div class="bw-pos-charge-title-row">
+                            <h1 id="charge-title">Cobrar cuenta</h1>
+                            @if ($pedido->esCuentaSeparada())
+                                <span class="bw-pos-split-badge">
+                                    <x-heroicon-o-arrows-right-left class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                    <span>{{ $pedido->etiquetaCuentaSeparada() }}</span>
+                                </span>
+                            @endif
+                        </div>
                         <p>
                             {{ $pedido->mesa ? 'Mesa ' . $pedido->mesa->numero : 'Pedido para llevar' }}
                             @if ($pedido->codigoCortoLabel())
@@ -64,9 +72,12 @@
                                     href="{{ $otherOrder->estado_comercial === \App\Enums\EstadoComercialPedido::PENDIENTE_COBRO
                                         ? \App\Filament\Pages\Pos\ChargeOrder::getUrl(['pedido' => $otherOrder->getKey()])
                                         : \App\Filament\Pages\Pos\OrderEntry::getUrl(['pedido' => $otherOrder->getKey()]) }}"
-                                    class="bw-pos-sibling-chip"
+                                    class="bw-pos-sibling-chip {{ $otherOrder->esCuentaSeparada() ? 'is-split' : '' }}"
                                 >
                                     <span>{{ $otherOrder->codigoCortoLabel() ?: '#' . $otherOrder->getKey() }}</span>
+                                    @if ($otherOrder->esCuentaSeparada())
+                                        <span class="bw-pos-split-mini-tag">Separada</span>
+                                    @endif
                                     @if (filled($otherOrder->nombre_cliente))
                                         <span>· {{ $otherOrder->nombre_cliente }}</span>
                                     @endif

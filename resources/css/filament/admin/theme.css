@@ -7486,3 +7486,61 @@ body:has(.bw-pos-order-page) {
     font-size: 16px;
     color: var(--bw-primary);
 }
+
+/* Distinción visual para cuentas separadas */
+.bw-pos-charge-title-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.bw-pos-charge-heading.is-split-account {
+    padding: 10px 14px;
+    border-radius: 12px;
+    border: 1.5px solid #f59e0b;
+    border-left: 5px solid #d97706;
+    background: #fffbeb;
+}
+
+.bw-pos-split-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    width: fit-content;
+    padding: 4px 10px;
+    border: 1px solid #f59e0b;
+    border-radius: 999px;
+    background: #fef3c7;
+    color: #92400e;
+    font-size: 12px;
+    font-weight: 800;
+    line-height: 1.2;
+}
+
+.bw-pos-split-badge.is-compact {
+    padding: 2px 8px;
+    font-size: 11px;
+}
+
+.bw-pos-split-mini-tag {
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: #fef3c7;
+    color: #92400e;
+    font-size: 10.5px;
+    font-weight: 800;
+    text-transform: uppercase;
+}
+
+.bw-pos-sibling-chip.is-split {
+    border-color: #f59e0b;
+    background: #fffbeb;
+}
+
+.bw-pos-mesa-account-card.is-split,
+.bw-pos-order-card.is-split {
+    border-color: #fcd34d;
+    border-left: 5px solid #d97706;
+    background: #fffdf5;
+}

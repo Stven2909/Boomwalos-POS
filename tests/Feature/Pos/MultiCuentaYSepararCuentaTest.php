@@ -246,6 +246,9 @@ class MultiCuentaYSepararCuentaTest extends TestCase
         $this->assertSame(EstadoComercialPedido::PENDIENTE_COBRO, $pedido->estado_comercial);
 
         // Cuenta separada queda con 1 burrito + 1 chicharrón ($13.00 + $1.30 propina = $14.30), YA comandados
+        $this->assertTrue($nuevaCuenta->esCuentaSeparada());
+        $this->assertSame($pedido->getKey(), $nuevaCuenta->pedido_origen_id);
+        $this->assertSame('Cuenta separada (de #'.$pedido->codigo_corto.')', $nuevaCuenta->etiquetaCuentaSeparada());
         $this->assertSame('Ana', $nuevaCuenta->nombre_cliente);
         $this->assertSame(13.00, $nuevaCuenta->subtotal());
         $this->assertSame(1.30, $nuevaCuenta->propinaMonto());
@@ -256,8 +259,9 @@ class MultiCuentaYSepararCuentaTest extends TestCase
         // No se creó ninguna comanda adicional a cocina
         $this->assertSame($comandasAntes, TrabajoImpresion::query()->where('tipo_trabajo', TipoTrabajoImpresion::COMANDA->value)->count());
 
-        // Cobrar la nueva cuenta redirige a la cuenta pendiente restante en la misma mesa y NO envía nada a cocina
+        // Cobrar la nueva cuenta muestra badge visual diferenciado y redirige a la cuenta pendiente restante
         Livewire::test(ChargeOrder::class, ['pedido' => $nuevaCuenta])
+            ->assertSee('Cuenta separada (de #'.$pedido->codigo_corto.')')
             ->set('montoRecibido', '20.00')
             ->call('charge')
             ->assertRedirect(ChargeOrder::getUrl(['pedido' => $pedido->getKey()]));

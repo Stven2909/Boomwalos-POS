@@ -18,6 +18,7 @@ class Pedido extends Model
         'numero_seguimiento',
         'tipo_pedido',
         'mesa_id',
+        'pedido_origen_id',
         'nombre_cliente',
         'correo_cliente',
         'establecimiento_id',
@@ -56,6 +57,29 @@ class Pedido extends Model
     {
         // withTrashed: los pedidos históricos siguen mostrando la mesa aunque esté soft-deleted.
         return $this->belongsTo(Mesa::class)->withTrashed();
+    }
+
+    public function pedidoOrigen(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'pedido_origen_id');
+    }
+
+    public function esCuentaSeparada(): bool
+    {
+        return $this->pedido_origen_id !== null;
+    }
+
+    public function etiquetaCuentaSeparada(): ?string
+    {
+        if (! $this->esCuentaSeparada()) {
+            return null;
+        }
+
+        $codigoOrigen = $this->pedidoOrigen?->codigoCortoLabel();
+
+        return $codigoOrigen
+            ? "Cuenta separada (de {$codigoOrigen})"
+            : 'Cuenta separada';
     }
 
     public function establecimiento(): BelongsTo

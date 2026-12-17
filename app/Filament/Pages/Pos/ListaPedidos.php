@@ -147,7 +147,7 @@ class ListaPedidos extends PosPage
                     }
                 });
             })
-            ->with(['mesa', 'usuario', 'detalles'])
+            ->with(['mesa', 'usuario', 'pedidoOrigen:id,codigo_corto', 'detalles'])
             ->orderByDesc('id')
             ->paginate(50);
     }

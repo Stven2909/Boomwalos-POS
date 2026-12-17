@@ -353,7 +353,10 @@ class TableSelection extends PosPage
                                     ->whereHas('detalles', fn ($details) => $details->where('estado_linea', EstadoLineaPedido::ACTIVA->value));
                             });
                     })
-                    ->with(['detalles' => fn ($details) => $details->where('estado_linea', EstadoLineaPedido::ACTIVA->value)])
+                    ->with([
+                        'pedidoOrigen:id,codigo_corto',
+                        'detalles' => fn ($details) => $details->where('estado_linea', EstadoLineaPedido::ACTIVA->value),
+                    ])
                     ->latest('id');
             }])
             ->orderBy('numero')

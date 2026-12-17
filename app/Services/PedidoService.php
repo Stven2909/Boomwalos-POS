@@ -900,6 +900,7 @@ class PedidoService
                 'numero_seguimiento' => $this->pedidoNumberService->nextTracking(),
                 'tipo_pedido' => $pedido->tipo_pedido,
                 'mesa_id' => $pedido->mesa_id,
+                'pedido_origen_id' => $pedido->getKey(),
                 'nombre_cliente' => $this->normalizarNombreCliente($nombreCliente),
                 'establecimiento_id' => $establecimientoId,
                 'usuario_id' => $pedido->usuario_id ?? $actor->getKey(),
