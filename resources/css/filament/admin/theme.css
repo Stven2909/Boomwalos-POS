@@ -7266,3 +7266,223 @@ body:has(.bw-pos-order-page) {
     background: #fee2e2;
     border-color: #ef4444;
 }
+
+/* Multi-cuenta en mesa ocupada y Separar cuenta (REQ-EX-14) */
+.bw-pos-mesa-accounts-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 290px;
+    overflow-y: auto;
+    margin: 8px 0 12px;
+}
+
+.bw-pos-mesa-account-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+    padding: 12px 14px;
+    border: 1.5px solid #dfd8e6;
+    border-radius: 12px;
+    background: #fff;
+    text-align: left;
+    cursor: pointer;
+    transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.bw-pos-mesa-account-card:hover {
+    border-color: var(--bw-primary);
+    background: #faf7fc;
+}
+
+.bw-pos-mesa-account-info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.bw-pos-mesa-account-info strong {
+    font-size: 14px;
+    font-weight: 750;
+    color: #241f2a;
+}
+
+.bw-pos-mesa-account-info span {
+    font-size: 12px;
+    color: #6b6474;
+}
+
+.bw-pos-mesa-account-total {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 2px;
+    flex-shrink: 0;
+}
+
+.bw-pos-mesa-account-total b {
+    font-size: 15px;
+    color: var(--bw-primary);
+}
+
+.bw-pos-mesa-account-total small {
+    font-size: 12px;
+    font-weight: 700;
+    color: #6b6474;
+}
+
+.bw-pos-mesa-accounts-footer {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    padding-top: 10px;
+    border-top: 1px solid #ece8ef;
+}
+
+.bw-pos-sibling-orders {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    margin-bottom: 10px;
+    border: 1px solid #e4dcf0;
+    border-radius: 10px;
+    background: #f8f5fc;
+}
+
+.bw-pos-sibling-label {
+    font-size: 12px;
+    font-weight: 750;
+    color: #5b4b70;
+}
+
+.bw-pos-sibling-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.bw-pos-sibling-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 10px;
+    border: 1px solid #d5c8e8;
+    border-radius: 999px;
+    background: #fff;
+    color: #352945;
+    font-size: 12px;
+    font-weight: 650;
+    text-decoration: none;
+}
+
+.bw-pos-sibling-chip:hover {
+    border-color: var(--bw-primary);
+    color: var(--bw-primary);
+}
+
+.bw-pos-split-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 260px;
+    overflow-y: auto;
+    margin: 8px 0;
+}
+
+.bw-pos-split-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 12px;
+    border: 1.5px solid #e5e0eb;
+    border-radius: 10px;
+    background: #fff;
+}
+
+.bw-pos-split-row.is-selected {
+    border-color: var(--bw-primary);
+    background: #faf6fd;
+}
+
+.bw-pos-split-item {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.bw-pos-split-item strong {
+    font-size: 13.5px;
+    color: #241f2a;
+}
+
+.bw-pos-split-item small {
+    font-size: 12px;
+    color: #6b6474;
+}
+
+.bw-pos-split-controls {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+.bw-pos-split-step {
+    width: 36px;
+    height: 36px;
+    border: 1.5px solid #d7d0df;
+    border-radius: 8px;
+    background: #fff;
+    color: #2d2635;
+    font-size: 18px;
+    font-weight: 800;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.bw-pos-split-step:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+.bw-pos-split-qty {
+    min-width: 44px;
+    text-align: center;
+    font-size: 13px;
+    font-weight: 750;
+    color: #241f2a;
+}
+
+.bw-pos-split-summary {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    padding: 10px 12px;
+    margin: 10px 0 4px;
+    border: 1px dashed #d5c8e8;
+    border-radius: 10px;
+    background: #faf7fc;
+}
+
+.bw-pos-split-summary > div {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.bw-pos-split-summary span {
+    font-size: 12px;
+    color: #6b6474;
+}
+
+.bw-pos-split-summary strong {
+    font-size: 16px;
+    color: var(--bw-primary);
+}

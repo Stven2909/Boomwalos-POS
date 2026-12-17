@@ -32,6 +32,10 @@ class TableSelection extends PosPage
 
     public ?string $selectedMesaNumero = null;
 
+    public ?int $occupiedMesaId = null;
+
+    public ?string $occupiedMesaNumero = null;
+
     public function mount(): void
     {
         if (! $this->ensureCashSession()) {
@@ -141,6 +145,8 @@ class TableSelection extends PosPage
         $this->zona = $zona;
         $this->selectedMesaId = null;
         $this->selectedMesaNumero = null;
+        $this->occupiedMesaId = null;
+        $this->occupiedMesaNumero = null;
     }
 
     public function selectTable(int $mesaId): void
@@ -155,16 +161,11 @@ class TableSelection extends PosPage
             return;
         }
 
-        $pedido = $mesa->pedidos->first();
-
-        if ($pedido) {
-            if ($pedido->estado_comercial === EstadoComercialPedido::PENDIENTE_COBRO) {
-                $this->redirect(ChargeOrder::getUrl(['pedido' => $pedido->getKey()]));
-
-                return;
-            }
-
-            $this->redirect(OrderEntry::getUrl(['pedido' => $pedido->getKey()]));
+        if ($mesa->pedidos->isNotEmpty()) {
+            $this->occupiedMesaId = $mesa->getKey();
+            $this->occupiedMesaNumero = (string) $mesa->numero;
+            $this->selectedMesaId = null;
+            $this->selectedMesaNumero = null;
 
             return;
         }
@@ -249,6 +250,66 @@ class TableSelection extends PosPage
         $this->redirect(OrderEntry::getUrl(['pedido' => $pedido->getKey()]));
     }
 
+    public function closeOccupiedMesaModal(): void
+    {
+        $this->occupiedMesaId = null;
+        $this->occupiedMesaNumero = null;
+    }
+
+    public function openMesaOrder(int $pedidoId): void
+    {
+        $pedido = $this->occupiedMesaOrders->firstWhere('id', $pedidoId);
+
+        if (! $pedido) {
+            return;
+        }
+
+        if ($pedido->estado_comercial === EstadoComercialPedido::PENDIENTE_COBRO) {
+            $this->redirect(ChargeOrder::getUrl(['pedido' => $pedido->getKey()]));
+
+            return;
+        }
+
+        $this->redirect(OrderEntry::getUrl(['pedido' => $pedido->getKey()]));
+    }
+
+    public function createAdditionalMesaOrder(string $tipo = 'MESA'): void
+    {
+        if (! $this->occupiedMesaId) {
+            return;
+        }
+
+        $tipoPedido = $tipo === TipoPedido::PARA_LLEVAR->value
+            ? TipoPedido::PARA_LLEVAR
+            : TipoPedido::MESA;
+
+        try {
+            $pedido = app(PedidoService::class)->startOrder(
+                $tipoPedido,
+                auth()->user(),
+                $this->occupiedMesaId,
+                $this->requestedOrigen(),
+                null,
+                true,
+            );
+
+            $this->redirect(OrderEntry::getUrl(['pedido' => $pedido->getKey()]));
+        } catch (ValidationException $exception) {
+            $this->addError('mesa', collect($exception->errors())->flatten()->first() ?? 'No se pudo abrir la nueva cuenta en la mesa.');
+        }
+    }
+
+    public function getOccupiedMesaOrdersProperty()
+    {
+        if (! $this->occupiedMesaId) {
+            return collect();
+        }
+
+        $mesa = $this->tables->firstWhere('id', $this->occupiedMesaId);
+
+        return $mesa ? $mesa->pedidos : collect();
+    }
+
     private function openTable(int $mesaId): void
     {
         $pedido = app(PedidoService::class)->startOrder(
@@ -292,6 +353,7 @@ class TableSelection extends PosPage
                                     ->whereHas('detalles', fn ($details) => $details->where('estado_linea', EstadoLineaPedido::ACTIVA->value));
                             });
                     })
+                    ->with(['detalles' => fn ($details) => $details->where('estado_linea', EstadoLineaPedido::ACTIVA->value)])
                     ->latest('id');
             }])
             ->orderBy('numero')

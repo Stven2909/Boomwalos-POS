@@ -81,6 +81,7 @@ class EscPosPrintService
 
             if ($linea === '') {
                 $printer->feed();
+
                 continue;
             }
 
@@ -94,6 +95,7 @@ class EscPosPrintService
                 } catch (\Throwable $qrEx) {
                     Log::warning("Impresora térmica no soporta comando QR nativo: {$qrEx->getMessage()}");
                 }
+
                 continue;
             }
 
@@ -104,34 +106,38 @@ class EscPosPrintService
             if ($this->isHeaderLine($index, $totalLineas, $linea)) {
                 $printer->selectPrintMode(Printer::MODE_EMPHASIZED | Printer::MODE_DOUBLE_HEIGHT);
                 $printer->setJustification(Printer::JUSTIFY_CENTER);
-                $printer->text($linea . "\n");
+                $printer->text($linea."\n");
                 $printer->selectPrintMode(Printer::MODE_FONT_A);
                 $printer->setJustification(Printer::JUSTIFY_LEFT);
+
                 continue;
             }
 
             if ($this->isSeparatorLine($linea)) {
                 $printer->setJustification(Printer::JUSTIFY_CENTER);
-                $printer->text($linea . "\n");
+                $printer->text($linea."\n");
                 $printer->setJustification(Printer::JUSTIFY_LEFT);
+
                 continue;
             }
 
             if ($this->isBoldLine($linea)) {
                 $printer->setEmphasis(true);
-                $printer->text($linea . "\n");
+                $printer->text($linea."\n");
                 $printer->setEmphasis(false);
+
                 continue;
             }
 
             if ($this->isCenteredLine($linea)) {
                 $printer->setJustification(Printer::JUSTIFY_CENTER);
-                $printer->text($linea . "\n");
+                $printer->text($linea."\n");
                 $printer->setJustification(Printer::JUSTIFY_LEFT);
+
                 continue;
             }
 
-            $printer->text($linea . "\n");
+            $printer->text($linea."\n");
         }
     }
 
@@ -169,11 +175,12 @@ class EscPosPrintService
     {
         $upper = mb_strtoupper($linea);
 
-        return str_contains($upper, 'MESA ')
+        return (str_contains($upper, 'MESA ') && ! str_starts_with($upper, 'MESA :'))
             || $upper === 'PARA LLEVAR · MOSTRADOR'
             || $upper === 'PARA LLEVAR'
             || str_starts_with($upper, 'FECHA')
             || str_contains($upper, 'SOLICITAR')
-            || str_contains($upper, 'GRACIAS');
+            || str_contains($upper, 'GRACIAS')
+            || str_starts_with($upper, '<---');
     }
 }

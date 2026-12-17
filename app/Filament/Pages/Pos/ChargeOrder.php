@@ -74,6 +74,19 @@ class ChargeOrder extends PosPage
 
     public ?string $feedback = null;
 
+    public bool $splitModalOpen = false;
+
+    /** @var array<int, int> */
+    public array $splitQuantities = [];
+
+    public string $splitClienteNombre = '';
+
+    public ?string $splitModalError = null;
+
+    public ?int $lastSplitPedidoId = null;
+
+    public ?int $lastSplitPedidoCodigo = null;
+
     public static function canAccess(): bool
     {
         return auth()->check()
@@ -550,6 +563,27 @@ class ChargeOrder extends PosPage
                 : ' La comanda ya estaba enviada.';
 
             session()->flash('pos_feedback', 'Pago registrado.'.$kitchenMessage.$ticketMessage);
+
+            if ($this->pedido->mesa_id) {
+                $nextMesaOrder = Pedido::query()
+                    ->where('establecimiento_id', $this->establishment()->getKey())
+                    ->where('mesa_id', $this->pedido->mesa_id)
+                    ->where('id', '<>', $this->pedido->getKey())
+                    ->where('estado_comercial', EstadoComercialPedido::PENDIENTE_COBRO->value)
+                    ->orderBy('id')
+                    ->first();
+
+                if ($nextMesaOrder) {
+                    session()->flash(
+                        'pos_feedback',
+                        'Cuenta '.$this->pedido->codigoCortoLabel().' cobrada.'.$ticketMessage.' Queda pendiente '.$nextMesaOrder->codigoCortoLabel().' en esta mesa.',
+                    );
+                    $this->redirect(ChargeOrder::getUrl(['pedido' => $nextMesaOrder->getKey()]));
+
+                    return;
+                }
+            }
+
             $this->redirect(ServiceSelection::getUrl());
         } catch (ValidationException $exception) {
             $this->feedback = collect($exception->errors())->flatten()->first() ?? 'No se pudo registrar el pago.';
@@ -679,6 +713,143 @@ class ChargeOrder extends PosPage
     public function comboLineSummary($line): string
     {
         return app(OrderLinePresenter::class)->comboSummary($line);
+    }
+
+    public function abrirModalSeparar(): void
+    {
+        if (! $this->canSplitOrder) {
+            return;
+        }
+
+        $this->splitQuantities = [];
+        foreach ($this->activeDetails as $line) {
+            $this->splitQuantities[(int) $line->getKey()] = 0;
+        }
+
+        $this->splitClienteNombre = '';
+        $this->splitModalError = null;
+        $this->splitModalOpen = true;
+    }
+
+    public function cerrarModalSeparar(): void
+    {
+        $this->splitModalOpen = false;
+        $this->splitModalError = null;
+    }
+
+    public function incrementarSplit(int $detalleId): void
+    {
+        $line = $this->activeDetails->firstWhere('id', $detalleId);
+        if (! $line) {
+            return;
+        }
+
+        $actual = (int) ($this->splitQuantities[$detalleId] ?? 0);
+        if ($actual < (int) $line->cantidad) {
+            $this->splitQuantities[$detalleId] = $actual + 1;
+        }
+        $this->splitModalError = null;
+    }
+
+    public function decrementarSplit(int $detalleId): void
+    {
+        $actual = (int) ($this->splitQuantities[$detalleId] ?? 0);
+        $this->splitQuantities[$detalleId] = max(0, $actual - 1);
+        $this->splitModalError = null;
+    }
+
+    public function alternarLineaSplit(int $detalleId): void
+    {
+        $line = $this->activeDetails->firstWhere('id', $detalleId);
+        if (! $line) {
+            return;
+        }
+
+        $actual = (int) ($this->splitQuantities[$detalleId] ?? 0);
+        $this->splitQuantities[$detalleId] = $actual === (int) $line->cantidad ? 0 : (int) $line->cantidad;
+        $this->splitModalError = null;
+    }
+
+    public function confirmarSeparar(bool $irACobrarNueva = true): void
+    {
+        $this->splitModalError = null;
+
+        try {
+            $nuevoPedido = app(PedidoService::class)->splitOrder(
+                $this->pedido,
+                $this->splitQuantities,
+                auth()->user(),
+                $this->splitClienteNombre,
+            );
+
+            if ($irACobrarNueva) {
+                $this->redirect(ChargeOrder::getUrl(['pedido' => $nuevoPedido->getKey()]));
+
+                return;
+            }
+
+            $this->splitModalOpen = false;
+            $this->splitQuantities = [];
+            $this->splitClienteNombre = '';
+            $this->lastSplitPedidoId = $nuevoPedido->getKey();
+            $this->lastSplitPedidoCodigo = $nuevoPedido->codigo_corto;
+            $this->refreshPedido();
+            $this->montoRecibido = $this->metodoPago === MetodoPago::TARJETA->value
+                ? number_format($this->total, 2, '.', '')
+                : '';
+            $this->preCuentaFeedback = 'Cuenta separada correctamente (Orden #'.$nuevoPedido->codigo_corto.').';
+        } catch (ValidationException $exception) {
+            $this->splitModalError = collect($exception->errors())->flatten()->first() ?? 'No se pudo separar la cuenta.';
+        } catch (\Throwable $exception) {
+            $this->splitModalError = $exception->getMessage();
+        }
+    }
+
+    public function getCanSplitOrderProperty(): bool
+    {
+        return (int) $this->activeDetails->sum('cantidad') >= 2;
+    }
+
+    public function getSplitSelectedUnitsProperty(): int
+    {
+        return (int) array_sum(array_map('intval', $this->splitQuantities));
+    }
+
+    public function getSplitTotalUnitsProperty(): int
+    {
+        return (int) $this->activeDetails->sum('cantidad');
+    }
+
+    public function getSplitSubtotalProperty(): float
+    {
+        $sum = 0.0;
+        foreach ($this->activeDetails as $line) {
+            $qty = (int) ($this->splitQuantities[(int) $line->getKey()] ?? 0);
+            if ($qty > 0) {
+                $sum += (float) $line->precio_unitario * $qty;
+            }
+        }
+
+        return round($sum, 2);
+    }
+
+    public function getOtherMesaOrdersProperty()
+    {
+        if (! $this->pedido->mesa_id) {
+            return collect();
+        }
+
+        return Pedido::query()
+            ->where('establecimiento_id', $this->establishment()->getKey())
+            ->where('mesa_id', $this->pedido->mesa_id)
+            ->where('id', '<>', $this->pedido->getKey())
+            ->whereIn('estado_comercial', [
+                EstadoComercialPedido::ABIERTO->value,
+                EstadoComercialPedido::PENDIENTE_COBRO->value,
+            ])
+            ->with(['detalles' => fn ($q) => $q->where('estado_linea', EstadoLineaPedido::ACTIVA->value)])
+            ->orderBy('id')
+            ->get();
     }
 
     public function getHasPendingKitchenLinesProperty(): bool

@@ -150,6 +150,7 @@ class ProductMassFlowTest extends TestCase
         $this->assertSame('MAIZ', data_get($items->firstWhere('masa.codigo', 'MAIZ'), 'masa.codigo'));
         $this->assertSame('ARROZ', data_get($items->firstWhere('masa.codigo', 'ARROZ'), 'masa.codigo'));
     }
+
     public function test_kitchen_comanda_prints_mass_for_product_and_combo(): void
     {
         $pedido = app(PedidoService::class)->startOrder(TipoPedido::PARA_LLEVAR, $this->cashier);
@@ -167,6 +168,6 @@ class ProductMassFlowTest extends TestCase
 
         $this->assertStringContainsString('Masa: Maíz', $content);
         $this->assertStringContainsString('2 Pupusa revuelta · Arroz', $content);
-        $this->assertStringContainsString('Combo de prueba', $content);
+        $this->assertStringContainsString('COMBO DE PRUEBA', $content);
     }
 }

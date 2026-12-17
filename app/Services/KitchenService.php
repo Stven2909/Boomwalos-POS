@@ -3,9 +3,8 @@
 namespace App\Services;
 
 use App\Contracts\EstablishmentContextInterface;
-use App\Enums\EstadoComercialPedido;
 use App\Enums\EstadoCocina;
-use App\Enums\EstadoMesa;
+use App\Enums\EstadoComercialPedido;
 use App\Models\EventoAuditoria;
 use App\Models\Pedido;
 use App\Models\TandaPedido;
@@ -87,9 +86,7 @@ class KitchenService
         ]);
 
         if ($pedido->mesa_id) {
-            $pedido->mesa()->update([
-                'estado' => EstadoMesa::LIBRE,
-            ]);
+            $pedido->mesa()->first()?->liberarSiSinPedidosActivos($pedido->getKey());
         }
 
         $this->auditPedido($pedido, $actor, 'pedido_cerrado', [

@@ -49,8 +49,9 @@ class PedidoService
         ?int $mesaId = null,
         OrigenPedido $origen = OrigenPedido::CAJA,
         ?string $nombreCliente = null,
+        bool $forzarNuevaCuenta = false,
     ): Pedido {
-        return DB::transaction(function () use ($tipo, $actor, $mesaId, $origen, $nombreCliente): Pedido {
+        return DB::transaction(function () use ($tipo, $actor, $mesaId, $origen, $nombreCliente, $forzarNuevaCuenta): Pedido {
             $establecimientoId = $this->establishmentId();
 
             Establecimiento::query()->lockForUpdate()->findOrFail($establecimientoId);
@@ -60,7 +61,7 @@ class PedidoService
 
             $mesa = null;
 
-            if ($tipo === TipoPedido::MESA) {
+            if ($tipo === TipoPedido::MESA || ($mesaId !== null && $forzarNuevaCuenta)) {
                 if (! $mesaId) {
                     throw ValidationException::withMessages([
                         'mesa' => 'Selecciona una mesa para continuar.',
@@ -76,28 +77,30 @@ class PedidoService
                     throw (new ModelNotFoundException)->setModel(Mesa::class, [$mesaId]);
                 }
 
-                $activeOrder = $mesa->pedidos()
-                    ->where(function ($query): void {
-                        $query
-                            ->whereIn('estado_comercial', [
-                                EstadoComercialPedido::PENDIENTE_COBRO->value,
-                                EstadoComercialPedido::COBRADO->value,
-                            ])
-                            ->orWhere(function ($query): void {
-                                $query
-                                    ->where('estado_comercial', EstadoComercialPedido::ABIERTO->value)
-                                    ->whereHas('detalles', fn ($details) => $details->where('estado_linea', EstadoLineaPedido::ACTIVA->value));
-                            });
-                    })
-                    ->latest('id')
-                    ->first();
+                if (! $forzarNuevaCuenta) {
+                    $activeOrder = $mesa->pedidos()
+                        ->where(function ($query): void {
+                            $query
+                                ->whereIn('estado_comercial', [
+                                    EstadoComercialPedido::PENDIENTE_COBRO->value,
+                                    EstadoComercialPedido::COBRADO->value,
+                                ])
+                                ->orWhere(function ($query): void {
+                                    $query
+                                        ->where('estado_comercial', EstadoComercialPedido::ABIERTO->value)
+                                        ->whereHas('detalles', fn ($details) => $details->where('estado_linea', EstadoLineaPedido::ACTIVA->value));
+                                });
+                        })
+                        ->latest('id')
+                        ->first();
 
-                if ($activeOrder) {
-                    return $activeOrder->load(['mesa', 'detalles.producto', 'detalles.tanda']);
-                }
+                    if ($activeOrder) {
+                        return $activeOrder->load(['mesa', 'detalles.producto', 'detalles.tanda']);
+                    }
 
-                if ($mesa->estado !== EstadoMesa::LIBRE) {
-                    $mesa->update(['estado' => EstadoMesa::LIBRE]);
+                    if ($mesa->estado !== EstadoMesa::LIBRE) {
+                        $mesa->update(['estado' => EstadoMesa::LIBRE]);
+                    }
                 }
             }
 
@@ -270,7 +273,7 @@ class PedidoService
         $pedido->delete();
 
         if ($mesaId) {
-            Mesa::query()->whereKey($mesaId)->update(['estado' => EstadoMesa::LIBRE]);
+            Mesa::query()->find($mesaId)?->liberarSiSinPedidosActivos();
         }
 
         $this->pedidoNumberService->releaseLastCode($establecimientoId, $codigo, $fecha);
@@ -790,6 +793,224 @@ class PedidoService
         });
     }
 
+    /**
+     * Separa productos y cantidades seleccionados de una cuenta abierta o en cobro
+     * hacia una nueva cuenta independiente (Split Bill), sin volver a enviar nada
+     * a cocina y conservando precios, masas, combos y notas originales.
+     *
+     * @param  array<int, int>  $cantidadesPorDetalle  Mapa [detalle_pedido_id => cantidad_a_mover]
+     */
+    public function splitOrder(
+        Pedido $pedido,
+        array $cantidadesPorDetalle,
+        User $actor,
+        ?string $nombreCliente = null,
+    ): Pedido {
+        if (! $actor->can('crear_pedido') && ! $actor->can('cobrar_pedido')) {
+            throw new AuthorizationException('No tienes permiso para separar cuentas.');
+        }
+
+        return DB::transaction(function () use ($pedido, $cantidadesPorDetalle, $actor, $nombreCliente): Pedido {
+            $pedido = $this->lockPedido($pedido);
+
+            if (! $pedido->isUnpaid()) {
+                throw ValidationException::withMessages([
+                    'split' => 'Solo puedes separar una cuenta que aún no ha sido cobrada.',
+                ]);
+            }
+
+            $detallesActivos = $pedido->detalles()
+                ->with('detallePedidoNotas')
+                ->where('estado_linea', EstadoLineaPedido::ACTIVA->value)
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('id');
+
+            $totalUnidadesCuenta = (int) $detallesActivos->sum('cantidad');
+            if ($totalUnidadesCuenta < 2) {
+                throw ValidationException::withMessages([
+                    'split' => 'La cuenta necesita al menos 2 unidades activas para poder separarse.',
+                ]);
+            }
+
+            $seleccion = [];
+            $unidadesAMover = 0;
+
+            foreach ($cantidadesPorDetalle as $detalleId => $cantidad) {
+                $id = (int) $detalleId;
+                $qty = (int) $cantidad;
+
+                if ($qty <= 0) {
+                    continue;
+                }
+
+                /** @var DetallePedido|null $detalle */
+                $detalle = $detallesActivos->get($id);
+                if (! $detalle) {
+                    throw ValidationException::withMessages([
+                        'split' => 'Uno de los productos seleccionados ya no está activo en la cuenta.',
+                    ]);
+                }
+
+                if ($qty > (int) $detalle->cantidad) {
+                    throw ValidationException::withMessages([
+                        'split' => 'La cantidad a separar supera la cantidad disponible en la cuenta.',
+                    ]);
+                }
+
+                $seleccion[$id] = $qty;
+                $unidadesAMover += $qty;
+            }
+
+            if ($unidadesAMover < 1) {
+                throw ValidationException::withMessages([
+                    'split' => 'Selecciona al menos un producto para pasar a la nueva cuenta.',
+                ]);
+            }
+
+            if ($unidadesAMover >= $totalUnidadesCuenta) {
+                throw ValidationException::withMessages([
+                    'split' => 'Debes dejar al menos un producto en la cuenta original.',
+                ]);
+            }
+
+            // Verificar descuento fijo en dólares antes de mover líneas para no dejar saldo <= 0
+            $subtotalMovido = 0.0;
+            foreach ($seleccion as $id => $qty) {
+                /** @var DetallePedido $d */
+                $d = $detallesActivos->get($id);
+                $subtotalMovido = round($subtotalMovido + ((float) $d->precio_unitario * $qty), 2);
+            }
+            $subtotalRestante = round($pedido->subtotal() - $subtotalMovido, 2);
+
+            if ($pedido->descuento_tipo === 'MONTO' && (float) $pedido->descuento_monto > 0.0) {
+                $descFijo = round((float) $pedido->descuento_monto, 2);
+                if ($descFijo >= $subtotalRestante) {
+                    throw ValidationException::withMessages([
+                        'split' => 'El descuento fijo actual ($'.number_format($descFijo, 2).') supera el saldo que quedaría en esta cuenta ($'.number_format($subtotalRestante, 2).'). Quita o ajusta el descuento antes de separar.',
+                    ]);
+                }
+            }
+
+            $establecimientoId = (int) $pedido->establecimiento_id;
+            $codigoCorto = $this->pedidoNumberService->nextShortCode($establecimientoId);
+            $heredarDescPorcentaje = $pedido->descuento_tipo === 'PORCENTAJE' && (float) $pedido->descuento_valor > 0.0;
+
+            $nuevoPedido = Pedido::create([
+                'numero_seguimiento' => $this->pedidoNumberService->nextTracking(),
+                'tipo_pedido' => $pedido->tipo_pedido,
+                'mesa_id' => $pedido->mesa_id,
+                'nombre_cliente' => $this->normalizarNombreCliente($nombreCliente),
+                'establecimiento_id' => $establecimientoId,
+                'usuario_id' => $pedido->usuario_id ?? $actor->getKey(),
+                'origen_pedido' => $pedido->origen_pedido ?? OrigenPedido::CAJA,
+                'codigo_corto' => $codigoCorto,
+                'fecha_codigo' => now()->toDateString(),
+                'estado_comercial' => $pedido->estado_comercial,
+                'descuento_tipo' => $heredarDescPorcentaje ? 'PORCENTAJE' : null,
+                'descuento_valor' => $heredarDescPorcentaje ? $pedido->descuento_valor : 0,
+                'descuento_monto' => 0,
+                'descuento_motivo' => $heredarDescPorcentaje ? $pedido->descuento_motivo : null,
+                'descuento_aplicado_por_id' => $heredarDescPorcentaje ? $pedido->descuento_aplicado_por_id : null,
+                'propina_activa' => (bool) $pedido->propina_activa,
+                'propina_porcentaje' => (float) $pedido->propina_porcentaje,
+                'propina_monto' => 0,
+            ]);
+
+            $resumenMovido = [];
+
+            foreach ($seleccion as $id => $qty) {
+                /** @var DetallePedido $detalle */
+                $detalle = $detallesActivos->get($id);
+                $nombreItem = $detalle->combo?->nombre ?? $detalle->producto?->nombre ?? 'Producto';
+
+                if ($qty === (int) $detalle->cantidad) {
+                    $detalle->update([
+                        'pedido_id' => $nuevoPedido->getKey(),
+                    ]);
+                } else {
+                    $detalle->update([
+                        'cantidad' => (int) $detalle->cantidad - $qty,
+                    ]);
+
+                    $clon = DetallePedido::create([
+                        'pedido_id' => $nuevoPedido->getKey(),
+                        'tanda_id' => $detalle->tanda_id,
+                        'estado_linea' => EstadoLineaPedido::ACTIVA,
+                        'producto_id' => $detalle->producto_id,
+                        'combo_id' => $detalle->combo_id,
+                        'cantidad' => $qty,
+                        'precio_unitario' => $detalle->precio_unitario,
+                        'seleccion_combo' => $detalle->seleccion_combo,
+                        'configuracion_producto' => $detalle->configuracion_producto,
+                    ]);
+
+                    foreach ($detalle->detallePedidoNotas as $nota) {
+                        $clon->detallePedidoNotas()->create([
+                            'nota_cocina_id' => $nota->nota_cocina_id,
+                        ]);
+                    }
+                }
+
+                $resumenMovido[] = [
+                    'detalle_origen_id' => $id,
+                    'item' => $nombreItem,
+                    'cantidad' => $qty,
+                    'precio_unitario' => (float) $detalle->precio_unitario,
+                ];
+            }
+
+            $this->recalcularTotalesComerciales($pedido);
+            $this->recalcularTotalesComerciales($nuevoPedido);
+
+            if ($pedido->mesa_id) {
+                $pedido->mesa()->update(['estado' => EstadoMesa::OCUPADA]);
+            }
+
+            $auditPayload = [
+                'pedido_origen_id' => $pedido->getKey(),
+                'pedido_destino_id' => $nuevoPedido->getKey(),
+                'codigo_origen' => $pedido->codigo_corto,
+                'codigo_destino' => $nuevoPedido->codigo_corto,
+                'items_movidos' => $resumenMovido,
+                'total_origen' => $pedido->fresh()->total(),
+                'total_destino' => $nuevoPedido->fresh()->total(),
+            ];
+
+            $this->audit($pedido, $actor, 'cuenta_separada', $auditPayload);
+            $this->audit($nuevoPedido, $actor, 'cuenta_creada_por_separacion', $auditPayload);
+
+            return $nuevoPedido->fresh(['mesa', 'detalles.producto', 'detalles.combo', 'detalles.tanda']);
+        });
+    }
+
+    private function recalcularTotalesComerciales(Pedido $pedido): void
+    {
+        $pedido->unsetRelation('detalles');
+        $subtotal = $pedido->subtotal();
+
+        $descuentoMonto = 0.0;
+        if ($pedido->descuento_tipo === 'PORCENTAJE' && (float) $pedido->descuento_valor > 0.0) {
+            $descuentoMonto = round($subtotal * ((float) $pedido->descuento_valor / 100.0), 2);
+            if ($descuentoMonto >= $subtotal && $subtotal > 0.01) {
+                $descuentoMonto = round($subtotal - 0.01, 2);
+            }
+        } elseif ($pedido->descuento_tipo === 'MONTO' && (float) $pedido->descuento_valor > 0.0) {
+            $descuentoMonto = round(min((float) $pedido->descuento_valor, max(0.0, $subtotal - 0.01)), 2);
+        }
+
+        $consumoNeto = round(max(0.0, $subtotal - $descuentoMonto), 2);
+        $propinaActiva = (bool) $pedido->propina_activa && (float) $pedido->propina_porcentaje > 0.0;
+        $propinaMonto = $propinaActiva
+            ? round($consumoNeto * ((float) $pedido->propina_porcentaje / 100.0), 2)
+            : 0.0;
+
+        $pedido->update([
+            'descuento_monto' => $descuentoMonto,
+            'propina_monto' => $propinaMonto,
+        ]);
+    }
+
     public function cancelOrder(Pedido $pedido, User $actor, string $motivo = 'Anulación del pedido'): Pedido
     {
         if (! $actor->can('cancelar_pedido')) {
@@ -808,7 +1029,7 @@ class PedidoService
             $pedido->update(['estado_comercial' => EstadoComercialPedido::CANCELADO]);
 
             if ($pedido->mesa_id) {
-                $pedido->mesa()->update(['estado' => EstadoMesa::LIBRE]);
+                $pedido->mesa()->first()?->liberarSiSinPedidosActivos($pedido->getKey());
             }
 
             $this->audit($pedido, $actor, 'pedido_cancelado', [

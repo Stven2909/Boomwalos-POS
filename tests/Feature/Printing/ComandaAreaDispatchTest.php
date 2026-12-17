@@ -81,17 +81,22 @@ class ComandaAreaDispatchTest extends TestCase
         $this->assertNotNull($bar);
         $this->assertSame('Bar', $bar->impresora?->nombre);
         $this->assertSame(EstadoImpresion::PENDIENTE, $bar->estado);
-        $this->assertStringContainsString('COMANDA - BAR', $bar->contenido);
-        $this->assertStringContainsString('Cerveza', $bar->contenido);
-        $this->assertStringNotContainsString('Alitas', $bar->contenido);
+        $this->assertStringContainsString('COMANDA A BAR', $bar->contenido);
+        $this->assertStringContainsString('ORDEN : ', $bar->contenido);
+        $this->assertStringContainsString('MESERO : ', $bar->contenido);
+        $this->assertStringContainsString('1   CERVEZA', $bar->contenido);
+        $this->assertStringContainsString('<---Última Línea--->', $bar->contenido);
+        $this->assertStringNotContainsString('ALITAS', $bar->contenido);
 
         $cocina = $jobs->firstWhere('area', AreaPreparacion::COCINA);
-        $this->assertStringContainsString('Alitas', $cocina->contenido);
-        $this->assertStringNotContainsString('Cerveza', $cocina->contenido);
+        $this->assertStringContainsString('COMANDA A COCINA', $cocina->contenido);
+        $this->assertStringContainsString('1   ALITAS', $cocina->contenido);
+        $this->assertStringNotContainsString('CERVEZA', $cocina->contenido);
 
         $pupusas = $jobs->firstWhere('area', AreaPreparacion::PUPUSAS);
-        $this->assertStringContainsString('Pupusa de queso', $pupusas->contenido);
-        $this->assertStringNotContainsString('Alitas', $pupusas->contenido);
+        $this->assertStringContainsString('COMANDA A PUPUSAS', $pupusas->contenido);
+        $this->assertStringContainsString('1   PUPUSA DE QUESO', $pupusas->contenido);
+        $this->assertStringNotContainsString('ALITAS', $pupusas->contenido);
     }
 
     public function test_it_falls_back_to_the_default_branch_printer(): void

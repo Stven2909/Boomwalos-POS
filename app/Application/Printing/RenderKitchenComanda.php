@@ -4,6 +4,7 @@ namespace App\Application\Printing;
 
 use App\Contracts\BrandingServiceInterface;
 use App\Enums\AreaPreparacion;
+use App\Enums\TipoPedido;
 use App\Models\Pedido;
 
 class RenderKitchenComanda
@@ -17,6 +18,7 @@ class RenderKitchenComanda
         $pedido->loadMissing([
             'establecimiento',
             'mesa',
+            'usuario',
             'detalles.producto',
             'detalles.combo',
             'detalles.detallePedidoNotas.notaCocina',
@@ -24,12 +26,23 @@ class RenderKitchenComanda
 
         $lineas = [];
 
-        $lineas[] = $this->establecimiento($pedido);
-        $lineas[] = $area === null ? 'COMANDA' : 'COMANDA - '.mb_strtoupper($area->label());
+        $lineas[] = $area === null ? 'COMANDA' : 'COMANDA A '.mb_strtoupper($area->label());
+        $lineas[] = now()->setTimezone('America/El_Salvador')->format('d/m/Y H:i');
         $lineas[] = $this->destino($pedido);
-        $lineas[] = 'Pedido: '.$pedido->codigo_corto;
-        $lineas[] = 'Fecha: '.now()->setTimezone('America/El_Salvador')->format('d/m/Y H:i');
-        $lineas[] = str_repeat('-', 32);
+        $lineas[] = 'ORDEN : '.$pedido->codigo_corto;
+
+        $mesero = trim((string) ($pedido->usuario?->nombre ?: $pedido->usuario?->usuario ?: ''));
+        if ($mesero !== '') {
+            $lineas[] = 'MESERO : '.mb_strtoupper($mesero);
+        }
+
+        $cliente = trim((string) ($pedido->nombre_cliente ?? ''));
+        if ($cliente !== '') {
+            $lineas[] = 'CLIENTE : '.mb_strtoupper($cliente);
+        }
+
+        $lineas[] = '<----------------------->';
+        $lineas[] = '-------------------------';
 
         $selectedDetails = $detalles === null ? $pedido->detalles : collect($detalles);
 
@@ -41,11 +54,11 @@ class RenderKitchenComanda
             $detalle->loadMissing(['producto', 'combo', 'detallePedidoNotas.notaCocina']);
 
             $nombre = $detalle->combo?->nombre ?? $detalle->producto?->nombre ?? 'Producto';
-            $lineas[] = "{$detalle->cantidad} x {$nombre}";
+            $lineas[] = sprintf('%-3d %s', (int) $detalle->cantidad, mb_strtoupper($nombre));
             $masaLinea = data_get($detalle->configuracion_producto, 'masa.nombre');
 
             if (! $detalle->combo_id && $masaLinea) {
-                $lineas[] = '  Masa: '.$masaLinea;
+                $lineas[] = '    Masa: '.$masaLinea;
             }
 
             foreach ($detalle->seleccion_combo ?? [] as $grupo) {
@@ -53,36 +66,33 @@ class RenderKitchenComanda
                     $cantidadItem = (int) $detalle->cantidad * (int) ($item['cantidad'] ?? 0);
                     $masaItem = data_get($item, 'masa.nombre') ?: $masaLinea;
                     $sufijoMasa = $masaItem ? ' · '.$masaItem : '';
-                    $lineas[] = "  - {$cantidadItem} {$item['nombre']}{$sufijoMasa}";
+                    $lineas[] = "    - {$cantidadItem} {$item['nombre']}{$sufijoMasa}";
                 }
             }
 
             foreach ($detalle->detallePedidoNotas as $notaDetalle) {
                 if ($notaDetalle->notaCocina?->nombre) {
-                    $lineas[] = "  * {$notaDetalle->notaCocina->nombre}";
+                    $lineas[] = '    * '.mb_strtoupper((string) $notaDetalle->notaCocina->nombre);
                 }
             }
         }
 
-        $lineas[] = str_repeat('-', 32);
-
-        $footer = $this->branding->ticketFooter();
-        if ($footer) {
-            $lineas[] = $footer;
-        }
+        $lineas[] = '';
+        $lineas[] = '<---Última Línea--->';
 
         return implode("\n", $lineas)."\n";
     }
 
-    private function establecimiento(Pedido $pedido): string
-    {
-        return mb_strtoupper($pedido->establecimiento?->nombre ?: 'POS');
-    }
-
     private function destino(Pedido $pedido): string
     {
-        return $pedido->mesa
-            ? 'MESA '.$pedido->mesa->numero
-            : 'PARA LLEVAR · MOSTRADOR';
+        if ($pedido->mesa) {
+            $mesaLabel = 'MESA : '.mb_strtoupper((string) $pedido->mesa->numero);
+
+            return $pedido->tipo_pedido === TipoPedido::PARA_LLEVAR
+                ? $mesaLabel.' (PARA LLEVAR)'
+                : $mesaLabel;
+        }
+
+        return 'PARA LLEVAR : MOSTRADOR';
     }
 }

@@ -10,7 +10,6 @@ use App\Enums\EstadoComercialPedido;
 use App\Enums\EstadoDocumentoFiscal;
 use App\Enums\EstadoImpresion;
 use App\Enums\EstadoLineaPedido;
-use App\Enums\EstadoMesa;
 use App\Enums\MetodoPago;
 use App\Enums\TipoImpresora;
 use App\Enums\TipoPedido;
@@ -257,12 +256,15 @@ class CobroService
 
         $pedido->update(['estado_comercial' => EstadoComercialPedido::CERRADO]);
 
+        $mesaLiberada = false;
         if ($pedido->mesa_id) {
-            $pedido->mesa()->update(['estado' => EstadoMesa::LIBRE]);
+            $mesaLiberada = (bool) $pedido->mesa()->first()?->liberarSiSinPedidosActivos($pedido->getKey());
         }
 
         $this->audit($pedido, $actor, 'pedido_cerrado', [
-            'motivo' => 'Cobro completado. Mesa liberada.',
+            'motivo' => $mesaLiberada
+                ? 'Cobro completado. Mesa liberada.'
+                : 'Cobro completado. La mesa conserva otras cuentas activas.',
         ]);
 
         return [$pago->fresh(['pedido']), $comandaJobs, $ticketJob, $fiscalContext];

@@ -55,6 +55,28 @@
                     <span class="bw-pos-order-tracking">{{ $pedido->numero_seguimiento }}</span>
                 </div>
 
+                @if ($this->otherMesaOrders->isNotEmpty())
+                    <div class="bw-pos-sibling-orders" aria-label="Otras cuentas en esta mesa">
+                        <span class="bw-pos-sibling-label">Otras cuentas en Mesa {{ $pedido->mesa?->numero }}:</span>
+                        <div class="bw-pos-sibling-chips">
+                            @foreach ($this->otherMesaOrders as $otherOrder)
+                                <a
+                                    href="{{ $otherOrder->estado_comercial === \App\Enums\EstadoComercialPedido::PENDIENTE_COBRO
+                                        ? \App\Filament\Pages\Pos\ChargeOrder::getUrl(['pedido' => $otherOrder->getKey()])
+                                        : \App\Filament\Pages\Pos\OrderEntry::getUrl(['pedido' => $otherOrder->getKey()]) }}"
+                                    class="bw-pos-sibling-chip"
+                                >
+                                    <span>{{ $otherOrder->codigoCortoLabel() ?: '#' . $otherOrder->getKey() }}</span>
+                                    @if (filled($otherOrder->nombre_cliente))
+                                        <span>· {{ $otherOrder->nombre_cliente }}</span>
+                                    @endif
+                                    <b>{{ $this->money($otherOrder->total()) }}</b>
+                                </a>
+                            @endforeach
+                        </div>
+                    </div>
+                @endif
+
                 <!-- BLOQUE FISCAL COMPACTO: FACTURA (01) / CRÉDITO FISCAL (03) + CORREO OPCIONAL -->
                 <section class="bw-pos-fiscal-card" aria-label="Documento fiscal y correo del cliente">
                     <div class="bw-pos-fiscal-top">
@@ -262,7 +284,11 @@
                 </div>
 
                 <div class="bw-pos-discount-trigger-row">
-                    <button type="button" wire:click="togglePropina" wire:loading.attr="disabled" class="bw-pos-email-btn {{ $this->propinaActiva ? 'is-clear' : '' }} {{ $this->descuentoMonto <= 0 ? 'is-full' : '' }}">
+                    @php
+                        $tipFullWidth = $this->descuentoMonto <= 0 && ! $this->canSplitOrder;
+                        $splitFullWidth = $this->descuentoMonto > 0 && $this->canSplitOrder;
+                    @endphp
+                    <button type="button" wire:click="togglePropina" wire:loading.attr="disabled" class="bw-pos-email-btn {{ $this->propinaActiva ? 'is-clear' : '' }} {{ $tipFullWidth ? 'is-full' : '' }}">
                         <span>{{ $this->propinaActiva ? 'Quitar propina ('.rtrim(rtrim(number_format($pedido->propinaPorcentaje(), 2, '.', ''), '0'), '.').'%)' : '+ Propina ('.rtrim(rtrim(number_format((float) config('pos.propina_porcentaje_default', 10), 2, '.', ''), '0'), '.').'%)' }}</span>
                     </button>
                     <button type="button" wire:click="printPreCuenta" wire:loading.attr="disabled" class="bw-pos-email-btn">
@@ -278,10 +304,23 @@
                             Quitar
                         </button>
                     @endif
+                    @if ($this->canSplitOrder)
+                        <button type="button" wire:click="abrirModalSeparar" class="bw-pos-email-btn {{ $splitFullWidth ? 'is-full' : '' }}">
+                            <x-heroicon-o-arrows-right-left class="h-4 w-4 shrink-0" aria-hidden="true" />
+                            <span>Separar cuenta</span>
+                        </button>
+                    @endif
                 </div>
 
                 @if ($preCuentaFeedback)
-                    <div class="bw-pos-feedback is-success" role="status">{{ $preCuentaFeedback }}</div>
+                    <div class="bw-pos-feedback is-success" role="status">
+                        <span>{{ $preCuentaFeedback }}</span>
+                        @if ($lastSplitPedidoId)
+                            <a href="{{ \App\Filament\Pages\Pos\ChargeOrder::getUrl(['pedido' => $lastSplitPedidoId]) }}" class="underline font-bold ml-1">
+                                Cobrar #{{ $lastSplitPedidoCodigo }} →
+                            </a>
+                        @endif
+                    </div>
                 @endif
 
                 @if ($feedback)
@@ -650,6 +689,93 @@
                         <button type="button" wire:click="aplicarDescuento" class="bw-pos-primary-button">
                             <x-heroicon-o-check class="h-5 w-5" />
                             <span>Aplicar descuento</span>
+                        </button>
+                    </footer>
+                </section>
+            </div>
+        @endif
+
+        @if ($splitModalOpen)
+            <div class="bw-pos-numpad-backdrop" role="presentation" wire:click.self="cerrarModalSeparar">
+                <section class="bw-pos-numpad-dialog bw-pos-ccf-dialog" role="dialog" aria-modal="true" aria-labelledby="split-modal-title">
+                    <header class="bw-pos-numpad-dialog-header">
+                        <div>
+                            <span class="bw-pos-step-label">SEPARAR CUENTA · SIN REENVIAR A COCINA</span>
+                            <h2 id="split-modal-title">Elegir productos para la nueva cuenta</h2>
+                        </div>
+                        <button type="button" wire:click="cerrarModalSeparar" class="bw-pos-numpad-close" aria-label="Cerrar">
+                            <x-heroicon-o-x-mark class="h-5 w-5" />
+                        </button>
+                    </header>
+
+                    @if ($splitModalError)
+                        <div class="bw-pos-feedback is-error" role="alert">{{ $splitModalError }}</div>
+                    @endif
+
+                    <div class="bw-pos-split-list">
+                        @foreach ($this->activeDetails as $line)
+                            @php
+                                $lineId = (int) $line->getKey();
+                                $selectedQty = (int) ($splitQuantities[$lineId] ?? 0);
+                                $maxQty = (int) $line->cantidad;
+                            @endphp
+                            <div class="bw-pos-split-row {{ $selectedQty > 0 ? 'is-selected' : '' }}">
+                                <div class="bw-pos-split-item">
+                                    <strong>{{ $line->combo?->nombre ?? $line->producto?->nombre }}</strong>
+                                    <small>{{ $this->money((float) $line->precio_unitario) }} c/u · Disp: {{ $maxQty }}</small>
+                                </div>
+                                <div class="bw-pos-split-controls">
+                                    <button type="button" wire:click="decrementarSplit({{ $lineId }})" class="bw-pos-split-step" @disabled($selectedQty <= 0) aria-label="Quitar uno">−</button>
+                                    <span class="bw-pos-split-qty">{{ $selectedQty }} / {{ $maxQty }}</span>
+                                    <button type="button" wire:click="incrementarSplit({{ $lineId }})" class="bw-pos-split-step" @disabled($selectedQty >= $maxQty) aria-label="Agregar uno">+</button>
+                                    <button type="button" wire:click="alternarLineaSplit({{ $lineId }})" class="bw-pos-email-btn {{ $selectedQty === $maxQty ? 'is-primary' : '' }}">
+                                        {{ $selectedQty === $maxQty ? 'Quitar' : 'Todo' }}
+                                    </button>
+                                </div>
+                            </div>
+                        @endforeach
+                    </div>
+
+                    <label class="bw-pos-ccf-field" style="margin-top: 8px;">
+                        <span>Nombre del cliente de la nueva cuenta (opcional)</span>
+                        <input
+                            type="text"
+                            wire:model="splitClienteNombre"
+                            maxlength="60"
+                            placeholder="Ej: Ana López"
+                            class="bw-pos-compact-input"
+                        >
+                    </label>
+
+                    <div class="bw-pos-split-summary">
+                        <div>
+                            <span>Nueva cuenta ({{ $this->splitSelectedUnits }} prod.)</span>
+                            <strong>{{ $this->money($this->splitSubtotal) }}</strong>
+                        </div>
+                        <div>
+                            <span>Queda en esta cuenta ({{ max(0, $this->splitTotalUnits - $this->splitSelectedUnits) }} prod.)</span>
+                            <strong>{{ $this->money(max(0, round($this->subtotal - $this->splitSubtotal, 2))) }}</strong>
+                        </div>
+                    </div>
+
+                    <footer class="bw-pos-numpad-dialog-footer bw-pos-customer-footer">
+                        <button type="button" wire:click="cerrarModalSeparar" class="bw-pos-secondary-button">Cancelar</button>
+                        <button
+                            type="button"
+                            wire:click="confirmarSeparar(false)"
+                            class="bw-pos-email-btn"
+                            @disabled($this->splitSelectedUnits < 1 || $this->splitSelectedUnits >= $this->splitTotalUnits)
+                        >
+                            Solo separar
+                        </button>
+                        <button
+                            type="button"
+                            wire:click="confirmarSeparar(true)"
+                            class="bw-pos-primary-button"
+                            @disabled($this->splitSelectedUnits < 1 || $this->splitSelectedUnits >= $this->splitTotalUnits)
+                        >
+                            <x-heroicon-o-check class="h-5 w-5" />
+                            <span>Separar y cobrar nueva</span>
                         </button>
                     </footer>
                 </section>

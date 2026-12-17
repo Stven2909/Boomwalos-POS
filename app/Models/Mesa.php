@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\EstadoComercialPedido;
 use App\Enums\EstadoMesa;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -37,5 +38,30 @@ class Mesa extends Model
     public function pedidos(): HasMany
     {
         return $this->hasMany(Pedido::class);
+    }
+
+    public function tienePedidosActivos(?int $exceptoPedidoId = null): bool
+    {
+        return $this->pedidos()
+            ->when($exceptoPedidoId !== null, fn ($query) => $query->where('id', '<>', $exceptoPedidoId))
+            ->whereIn('estado_comercial', [
+                EstadoComercialPedido::ABIERTO->value,
+                EstadoComercialPedido::PENDIENTE_COBRO->value,
+                EstadoComercialPedido::COBRADO->value,
+            ])
+            ->exists();
+    }
+
+    public function liberarSiSinPedidosActivos(?int $exceptoPedidoId = null): bool
+    {
+        if ($this->tienePedidosActivos($exceptoPedidoId)) {
+            return false;
+        }
+
+        if ($this->estado !== EstadoMesa::LIBRE) {
+            $this->update(['estado' => EstadoMesa::LIBRE]);
+        }
+
+        return true;
     }
 }

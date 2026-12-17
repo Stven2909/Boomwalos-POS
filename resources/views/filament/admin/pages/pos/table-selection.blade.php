@@ -93,16 +93,23 @@
                 <section class="bw-pos-table-grid" aria-label="Mesas disponibles">
                     @forelse ($this->tables as $mesa)
                         @php
-                            $activeOrder = $mesa->pedidos->first();
-                            $isOccupied = $mesa->estado === \App\Enums\EstadoMesa::OCUPADA;
-                            $isPaid = $activeOrder?->estado_comercial === \App\Enums\EstadoComercialPedido::COBRADO;
+                            $activeOrders = $mesa->pedidos;
+                            $ordersCount = $activeOrders->count();
+                            $activeOrder = $activeOrders->first();
+                            $isOccupied = $mesa->estado === \App\Enums\EstadoMesa::OCUPADA || $ordersCount > 0;
+                            $isPaid = $ordersCount === 1 && $activeOrder?->estado_comercial === \App\Enums\EstadoComercialPedido::COBRADO;
                             $isSelected = $selectedMesaId === $mesa->getKey();
+                            $stateLabel = $isPaid
+                                ? 'Cobrado · pendiente de entrega'
+                                : ($ordersCount > 1
+                                    ? "{$ordersCount} cuentas abiertas"
+                                    : ($isOccupied ? 'Cuenta abierta' : 'Libre'));
                         @endphp
                         <button
                             type="button"
                             wire:click="selectTable({{ $mesa->getKey() }})"
                             class="bw-pos-table-node {{ $isPaid ? 'is-paid' : ($isOccupied ? 'is-occupied' : ($isSelected ? 'is-selected' : 'is-free')) }}"
-                            aria-label="Mesa {{ $mesa->numero }}, {{ $isPaid ? 'cobrado pendiente de entrega' : ($isOccupied ? 'cuenta abierta' : 'libre') }}"
+                            aria-label="Mesa {{ $mesa->numero }}, {{ $stateLabel }}"
                         >
                             <span class="bw-pos-table-figure" aria-hidden="true">
                                 <span class="bw-pos-table-surface">
@@ -112,11 +119,16 @@
                                 <span class="bw-pos-table-leg bw-pos-table-leg-right"></span>
                             </span>
                             <strong class="bw-pos-table-number">MESA {{ str_pad($mesa->numero, 2, '0', STR_PAD_LEFT) }}</strong>
-                            <span class="bw-pos-table-state">{{ $isPaid ? 'Cobrado · pendiente de entrega' : ($isOccupied ? 'Cuenta abierta' : 'Libre') }}</span>
-                            @if ($isOccupied && filled($activeOrder?->nombre_cliente))
+                            <span class="bw-pos-table-state">{{ $stateLabel }}</span>
+                            @if ($isOccupied && $ordersCount === 1 && filled($activeOrder?->nombre_cliente))
                                 <span class="bw-pos-table-customer">
                                     <x-heroicon-o-user class="h-3.5 w-3.5" aria-hidden="true" />
                                     {{ $activeOrder->nombre_cliente }}
+                                </span>
+                            @elseif ($ordersCount > 1)
+                                <span class="bw-pos-table-customer">
+                                    <x-heroicon-o-users class="h-3.5 w-3.5" aria-hidden="true" />
+                                    Toca para elegir o agregar
                                 </span>
                             @endif
                             @if ($isSelected)
@@ -153,5 +165,63 @@
                 @endif
             @endif
         </main>
+
+        @if ($occupiedMesaId)
+            <div class="bw-pos-numpad-backdrop" role="presentation" wire:click.self="closeOccupiedMesaModal">
+                <section class="bw-pos-numpad-dialog bw-pos-ccf-dialog" role="dialog" aria-modal="true" aria-labelledby="mesa-accounts-title">
+                    <header class="bw-pos-numpad-dialog-header">
+                        <div>
+                            <span class="bw-pos-step-label">MESA {{ str_pad((string) $occupiedMesaNumero, 2, '0', STR_PAD_LEFT) }}</span>
+                            <h2 id="mesa-accounts-title">Cuentas abiertas en esta mesa</h2>
+                        </div>
+                        <button type="button" wire:click="closeOccupiedMesaModal" class="bw-pos-numpad-close" aria-label="Cerrar">
+                            <x-heroicon-o-x-mark class="h-5 w-5" />
+                        </button>
+                    </header>
+
+                    <div class="bw-pos-mesa-accounts-list">
+                        @foreach ($this->occupiedMesaOrders as $mesaOrder)
+                            <button
+                                type="button"
+                                wire:click="openMesaOrder({{ $mesaOrder->getKey() }})"
+                                class="bw-pos-mesa-account-card"
+                            >
+                                <div class="bw-pos-mesa-account-info">
+                                    <strong>
+                                        {{ $mesaOrder->codigoCortoLabel() ?: 'Orden #' . $mesaOrder->getKey() }}
+                                        @if (filled($mesaOrder->nombre_cliente))
+                                            · {{ $mesaOrder->nombre_cliente }}
+                                        @endif
+                                    </strong>
+                                    <span>
+                                        {{ $mesaOrder->estado_comercial->label() }}
+                                        @if ($mesaOrder->tipo_pedido === \App\Enums\TipoPedido::PARA_LLEVAR)
+                                            · Para llevar (sin propina)
+                                        @else
+                                            · Consumo en mesa
+                                        @endif
+                                    </span>
+                                </div>
+                                <div class="bw-pos-mesa-account-total">
+                                    <b>{{ $this->money($mesaOrder->total()) }}</b>
+                                    <small>{{ $mesaOrder->estado_comercial === \App\Enums\EstadoComercialPedido::PENDIENTE_COBRO ? 'Cobrar →' : 'Abrir →' }}</small>
+                                </div>
+                            </button>
+                        @endforeach
+                    </div>
+
+                    <footer class="bw-pos-mesa-accounts-footer">
+                        <button type="button" wire:click="createAdditionalMesaOrder('MESA')" class="bw-pos-primary-button">
+                            <x-heroicon-o-plus-circle class="h-5 w-5" />
+                            <span>Nueva cuenta en Mesa {{ str_pad((string) $occupiedMesaNumero, 2, '0', STR_PAD_LEFT) }}</span>
+                        </button>
+                        <button type="button" wire:click="createAdditionalMesaOrder('PARA_LLEVAR')" class="bw-pos-email-btn">
+                            <x-heroicon-o-shopping-bag class="h-4 w-4 shrink-0" />
+                            <span>Nueva cuenta Para llevar</span>
+                        </button>
+                    </footer>
+                </section>
+            </div>
+        @endif
     </div>
 </x-filament-panels::page>
