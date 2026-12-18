@@ -41,9 +41,7 @@ class ServiceSelection extends PosPage
 
     public function mount(): void
     {
-        if ($this->ensureCashSession()) {
-            app(PedidoService::class)->discardEmptyDraftsForUser(auth()->user());
-        }
+        $this->ensureCashSession();
 
         $this->feedback = session('pos_feedback');
     }

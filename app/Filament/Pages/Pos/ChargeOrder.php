@@ -96,12 +96,29 @@ class ChargeOrder extends PosPage
 
     public function mount(Pedido $pedido): void
     {
+        $establishmentId = $this->establishmentOrNull()?->getKey();
+
+        if ($establishmentId !== null && (int) $pedido->establecimiento_id !== (int) $establishmentId) {
+            abort(404);
+        }
+
         if (! $this->ensureCashSession()) {
             return;
         }
 
-        abort_unless($pedido->establecimiento_id === $this->establishment()->getKey(), 404);
-        abort_unless($pedido->estado_comercial->isPayable(), 404);
+        if (! $pedido->estado_comercial->isPayable()) {
+            $this->pedido = $pedido;
+            session()->flash('pos_feedback', match ($pedido->estado_comercial) {
+                EstadoComercialPedido::COBRADO => 'La orden ya fue cobrada.',
+                EstadoComercialPedido::CERRADO => 'La orden ya fue cerrada y no se puede cobrar.',
+                EstadoComercialPedido::CANCELADO => 'La orden fue cancelada y no se puede cobrar.',
+                default => 'La orden ya no está disponible para cobro.',
+            });
+            $this->redirect(ListaPedidos::getUrl());
+
+            return;
+        }
+
         abort_if(
             $pedido->tipo_pedido === TipoPedido::MESA
                 && $pedido->estado_comercial !== EstadoComercialPedido::PENDIENTE_COBRO,

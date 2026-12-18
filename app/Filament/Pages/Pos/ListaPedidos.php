@@ -35,6 +35,7 @@ class ListaPedidos extends PosPage
             return;
         }
 
+        $this->feedback = session('pos_feedback');
         $filtro = (string) request()->query('filtro', 'pendientes');
 
         if (in_array($filtro, ['abiertos', 'pendientes', 'todos'], true)) {
@@ -57,12 +58,51 @@ class ListaPedidos extends PosPage
 
     public function openOrder(int $pedidoId): void
     {
-        $this->redirect(OrderEntry::getUrl(['pedido' => $pedidoId]));
+        $this->openOrRouteOrder($pedidoId);
     }
 
     public function openComanda(int $pedidoId): void
     {
-        $this->redirect(OrderEntry::getUrl(['pedido' => $pedidoId]));
+        $this->openOrRouteOrder($pedidoId);
+    }
+
+    private function openOrRouteOrder(int $pedidoId): void
+    {
+        $establishment = $this->establishmentOrNull();
+
+        if (! $establishment) {
+            return;
+        }
+
+        $pedido = Pedido::query()
+            ->where('establecimiento_id', $establishment->getKey())
+            ->find($pedidoId);
+
+        if (! $pedido) {
+            $this->feedback = 'La orden ya no está disponible. Puede haber sido descartada o cobrada en otra pantalla.';
+
+            return;
+        }
+
+        if ($pedido->estado_comercial === EstadoComercialPedido::PENDIENTE_COBRO) {
+            $this->redirect(ChargeOrder::getUrl(['pedido' => $pedido->getKey()]));
+
+            return;
+        }
+
+        if (in_array($pedido->estado_comercial, [
+            EstadoComercialPedido::CERRADO,
+            EstadoComercialPedido::CANCELADO,
+        ], true)) {
+            $this->feedback = match ($pedido->estado_comercial) {
+                EstadoComercialPedido::CANCELADO => 'Este pedido fue cancelado y ya no está disponible para edición.',
+                default => 'Este pedido ya fue cerrado y no está disponible para edición.',
+            };
+
+            return;
+        }
+
+        $this->redirect(OrderEntry::getUrl(['pedido' => $pedido->getKey()]));
     }
 
     public function cancelarPedido(int $pedidoId): void

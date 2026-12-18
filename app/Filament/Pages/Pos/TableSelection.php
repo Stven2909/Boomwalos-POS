@@ -51,8 +51,6 @@ class TableSelection extends PosPage
             return;
         }
 
-        app(PedidoService::class)->discardEmptyDraftsForUser(auth()->user());
-
         $tipo = (string) request()->query('tipo', TipoPedido::MESA->value);
 
         if (! in_array($tipo, [TipoPedido::MESA->value, TipoPedido::PARA_LLEVAR->value], true)) {

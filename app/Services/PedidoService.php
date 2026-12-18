@@ -30,6 +30,7 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 
 class PedidoService
@@ -282,6 +283,47 @@ class PedidoService
     public function discardEmptyDraftsForEstablishment(User $actor): int
     {
         return $this->discardEmptyDrafts($actor);
+    }
+
+    /**
+     * Elimina solo borradores vacíos antiguos de cualquier sucursal. Se usa en
+     * la limpieza programada; nunca debe ejecutarse al navegar por el POS.
+     */
+    public function purgeStaleEmptyDrafts(int $minAgeHours = 24, ?int $establishmentId = null): int
+    {
+        $threshold = now()->subHours(max(1, $minAgeHours));
+
+        return DB::transaction(function () use ($threshold, $establishmentId): int {
+            $drafts = Pedido::query()
+                ->when($establishmentId !== null, fn ($query) => $query->where('establecimiento_id', $establishmentId))
+                ->where('estado_comercial', EstadoComercialPedido::ABIERTO->value)
+                ->where('updated_at', '<=', $threshold)
+                ->whereDoesntHave('detalles', fn ($query) => $query->where('estado_linea', EstadoLineaPedido::ACTIVA->value))
+                ->whereDoesntHave('detalles', fn ($query) => $query->whereNotNull('tanda_id'))
+                ->whereDoesntHave('pago')
+                ->whereDoesntHave('trabajosImpresion')
+                ->whereDoesntHave('documentosFiscales')
+                ->whereDoesntHave('tandas')
+                ->lockForUpdate()
+                ->get();
+
+            $eliminadosIds = [];
+
+            foreach ($drafts as $draft) {
+                if ($this->eliminarBorrador($draft)) {
+                    $eliminadosIds[] = (int) $draft->getKey();
+                }
+            }
+
+            if ($eliminadosIds !== []) {
+                Log::info('Borradores vacíos antiguos eliminados.', [
+                    'ids' => $eliminadosIds,
+                    'total' => count($eliminadosIds),
+                ]);
+            }
+
+            return count($eliminadosIds);
+        });
     }
 
     private function discardEmptyDrafts(User $actor, ?int $userId = null): int

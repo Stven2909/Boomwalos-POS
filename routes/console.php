@@ -2,6 +2,7 @@
 
 use App\Console\Commands\AlertarPlazosContingencia;
 use App\Console\Commands\EnviarVentasFiscalesPendientes;
+use App\Console\Commands\LimpiarBorradoresAbandonados;
 use App\Console\Commands\PortalReconciliar;
 use App\Console\Commands\ReconciliarFiscales;
 use App\Console\Commands\SyncPortalPendientes;
@@ -44,4 +45,9 @@ Schedule::command(PortalReconciliar::class)
 // 72 h / > 3 días Informe Técnico ante DGII). Corre por scheduler, nunca como job en cola.
 Schedule::command(AlertarPlazosContingencia::class)
     ->hourly()
+    ->withoutOverlapping();
+
+// Limpieza de borradores vacíos antiguos: nunca se ejecuta al navegar por el POS.
+Schedule::command(LimpiarBorradoresAbandonados::class)
+    ->dailyAt('04:00')
     ->withoutOverlapping();

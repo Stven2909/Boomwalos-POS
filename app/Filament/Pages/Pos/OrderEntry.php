@@ -147,12 +147,27 @@ class OrderEntry extends PosPage
 
     public function mount(Pedido $pedido): void
     {
+        $establishmentId = $this->establishmentOrNull()?->getKey();
+
+        if ($establishmentId !== null && (int) $pedido->establecimiento_id !== (int) $establishmentId) {
+            abort(404);
+        }
+
         if (! $this->ensureCashSession()) {
             return;
         }
 
-        abort_unless($pedido->establecimiento_id === $this->establishment()->getKey(), 404);
-        abort_unless($pedido->isOpen(), 404);
+        if (! $pedido->isOpen()) {
+            $this->pedido = $pedido;
+            session()->flash('pos_feedback', match ($pedido->estado_comercial) {
+                EstadoComercialPedido::CANCELADO => 'La orden fue cancelada y ya no está disponible para edición.',
+                EstadoComercialPedido::CERRADO => 'La orden ya fue cerrada y no está disponible para edición.',
+                default => 'La orden ya no está disponible para edición.',
+            });
+            $this->redirect(ListaPedidos::getUrl());
+
+            return;
+        }
 
         $this->pedido = $pedido;
         $this->nombreCliente = (string) ($pedido->nombre_cliente ?? '');
@@ -197,8 +212,6 @@ class OrderEntry extends PosPage
     public function startFreshOrder(): void
     {
         try {
-            app(PedidoService::class)->discardEmptyDraftsForUser(auth()->user());
-
             $pedido = app(PedidoService::class)->startOrder(
                 TipoPedido::PARA_LLEVAR,
                 auth()->user(),
