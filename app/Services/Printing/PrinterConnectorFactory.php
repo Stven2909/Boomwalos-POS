@@ -20,18 +20,19 @@ class PrinterConnectorFactory
             TipoConexionImpresora::RED => new NetworkPrintConnector(
                 $impresora->ip,
                 $impresora->puerto ?? 9100,
+                $this->networkTimeout(),
             ),
             TipoConexionImpresora::USB => new FilePrintConnector(
                 $impresora->dispositivo_usb,
             ),
-            TipoConexionImpresora::PDF => new MemoryPrintConnector(),
+            TipoConexionImpresora::PDF => new MemoryPrintConnector,
             TipoConexionImpresora::WINDOWS => $this->createWindows($impresora),
         };
     }
 
     public function createMemory(): PrintConnector
     {
-        return new MemoryPrintConnector();
+        return new MemoryPrintConnector;
     }
 
     private function createWindows(Impresora $impresora): PrintConnector
@@ -48,5 +49,10 @@ class PrinterConnectorFactory
     protected function isWindows(): bool
     {
         return PHP_OS_FAMILY === 'Windows';
+    }
+
+    protected function networkTimeout(): int
+    {
+        return max(1, (int) config('printing.network_timeout', 5));
     }
 }

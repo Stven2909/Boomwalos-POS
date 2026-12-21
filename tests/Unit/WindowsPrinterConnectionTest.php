@@ -2,7 +2,6 @@
 
 namespace Tests\Unit;
 
-use App\Enums\TipoConexionImpresora;
 use App\Models\Impresora;
 use App\Rules\WindowsPrinterPath;
 use App\Services\Printing\PrinterConnectorFactory;
@@ -55,7 +54,10 @@ class WindowsPrinterConnectionTest extends TestCase
     {
         $factory = new class extends PrinterConnectorFactory
         {
-            protected function isWindows(): bool { return true; }
+            protected function isWindows(): bool
+            {
+                return true;
+            }
         };
         $printer = new Impresora(['conexion' => 'WINDOWS', 'ruta_windows' => '\\\\CAJA-PC\\RECIBOS']);
         $connector = $factory->create($printer);
@@ -69,7 +71,10 @@ class WindowsPrinterConnectionTest extends TestCase
     {
         $factory = new class extends PrinterConnectorFactory
         {
-            protected function isWindows(): bool { return false; }
+            protected function isWindows(): bool
+            {
+                return false;
+            }
         };
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('requiere ejecutar PHP en Windows');
@@ -99,6 +104,26 @@ class WindowsPrinterConnectionTest extends TestCase
             unlink($path);
         }
         $this->assertSame('10.0.0.1:9100', (new Impresora(['conexion' => 'RED', 'ip' => '10.0.0.1', 'puerto' => 9100]))->direccionConexion());
+    }
+
+    public function test_network_connector_uses_configured_timeout(): void
+    {
+        $factory = new class extends PrinterConnectorFactory
+        {
+            public function exposeNetworkTimeout(): int
+            {
+                return $this->networkTimeout();
+            }
+        };
+
+        config(['printing.network_timeout' => 3]);
+        $this->assertSame(3, $factory->exposeNetworkTimeout());
+
+        config(['printing.network_timeout' => 0]);
+        $this->assertSame(1, $factory->exposeNetworkTimeout());
+
+        config(['printing.network_timeout' => null]);
+        $this->assertSame(1, $factory->exposeNetworkTimeout());
     }
 
     public function test_network_connector_uses_a_loopback_socket_without_hardware(): void

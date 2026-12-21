@@ -101,7 +101,7 @@ Cuatro tareas disparadas al inicio de sesión de `pos-terminal` (con `delayed st
 | Tarea | Acción |
 |---|---|
 | `pos-web` | `php artisan serve --host=127.0.0.1 --port=8000` |
-| `pos-queue` | `php artisan queue:work database --tries=3 --sleep=3 --timeout=90` |
+| `pos-queue` | `php artisan queue:work database --tries=3 --sleep=3 --timeout=90` (en la terminal actual el worker se lanza con `queue-worker.cmd`, que redirige a `queue.log`; `--memory` solo debe subirse si también se sube `memory_limit` de PHP) |
 | `pos-scheduler` | `php artisan schedule:work` (reintento fiscal automático; ver Fase 7) |
 | `pos-kiosk` | `kiosk.cmd` (Fase 9) — **hace polling a localhost:8000 antes de abrir Chrome**, evita la carrera de arranque |
 
@@ -153,6 +153,9 @@ Si al cobrar la sonda de conectividad (`fiscal.probe_timeout`, por defecto 3 s) 
 
 - **Ruta USB:** conectar la impresora, anotar el puerto de Windows (Panel → Impresoras → Puertos, ej. `USB001`). En el CRUD: conexión **USB** + ese puerto.
 - **Ruta LAN/Ethernet:** IP fija (reserva DHCP) + puerto raw **9100** abierto en el firewall. En el CRUD: conexión **Red** con `[IP]:9100`.
+- **Timeout de red:** `config/printing.php` (`PRINT_NETWORK_TIMEOUT`, 5 s por defecto) limita la conexión TCP; una impresora apagada o con IP vieja no debe bloquear el worker más de unos segundos.
+- **SQLite concurrente:** `config/database.php` usa `DB_BUSY_TIMEOUT=10000`, `DB_JOURNAL_MODE=WAL` y `DB_SYNCHRONOUS=NORMAL` por defecto para evitar `database is locked` entre web, worker y scheduler (no requiere cambiar `.env` si no están definidas).
+- **Cola:** `config/queue.php` deja `retry_after=120`, mayor que el `--timeout=90` del worker, para que un trabajo lento no sea reclamado mientras sigue ejecutándose.
 
 **Gaveta (sin configuración adicional):** el cable RJ11/RJ12 de la gaveta va al puerto **CashDrawer**
 de la impresora; el pulso (`PulseGavetaDriver` → `Printer::pulse()`) viaja por el mismo cable de datos.
@@ -183,10 +186,10 @@ Mientras no haya impresora física, el modo **manual** (llave + confirmación en
 ## Fase 10 — Watchdog
 
 `resources/scripts/windows/watchdog.ps1`, tarea programada cada **60 s**:
-- Si el POS web no responde: si el puerto 8000 no escucha → `schtasks /run pos-web + pos-queue`;
-  si escucha pero la app no responde → mata el PHP del puerto y relanza ambos.
-- Si hay trabajos "procesando" atascados > 5 min → reinicia el stack PHP y relanza web + queue.
-- Si no hay `chrome.exe` con el perfil kiosk → relanza `kiosk.cmd`.
+- **WEB:** si el POS no responde tras 3 fallos consecutivos, reinicia el stack y relanza `pos-startup`; en ese ciclo no toca cola/kiosk para no duplicar procesos.
+- **COLA / worker:** si no existe un proceso `php` con `queue:work`, relanza el worker con `queue-worker.cmd` (el mismo lanzador de `start-pos.bat`, que redirige a `C:\pos\logs\queue.log`). Si no existe ese archivo, inicia el worker directo como respaldo.
+- **Trabajos atascados:** consulta SQLite con `busy_timeout` y detecta trabajos con `reserved_at` > 5 min (columna correcta, no `available_at`); reinicia **solo** el worker (`queue:work`) sin tumbar web/scheduler. Si hay pendientes vencidos con worker activo, lo registra sin matar el proceso en curso.
+- **KIOSK:** si no hay `chrome.exe` con el perfil kiosk → relanza `kiosk.cmd`.
 - Log con rotación (`C:\pos\logs\watchdog*.log`, 7 días).
 
 ## Fase 11 — Validación E2E (checklist de aceptación)
