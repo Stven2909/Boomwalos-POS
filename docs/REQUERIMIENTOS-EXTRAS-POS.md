@@ -10,7 +10,7 @@
 
 | Estado | Cantidad |
 | :--- | :---: |
-| ✅ Implementado y verificado | 20 |
+| ✅ Implementado y verificado | 21 |
 | 🟡 Nuevo — Documentado / pendiente de aprobación e implementación | 1 |
 
 ---
@@ -39,6 +39,7 @@
 | **REQ-EX-18** | 17/12/2026 | **Correo DTE en producción + PDF garantizado + plantilla HTML rediseñada:** configuración de cuenta Gmail dedicada de facturación vía `smtps:465` (con `Reply-To` al correo del restaurante), corrección de `DteMailable` para regenerar/adjuntar siempre el PDF (`ensurePdfContent`) junto al JSON oficial, rediseño de `dte.blade.php` con tablas compatibles con Gmail/Outlook/móvil y desglose de propina no gravada. | `ST_ApiFact` (Cloudways) | ✅ Hecho | `6ae4f0a` (verificado `EMAIL_SENT` con PDF + JSON) |
 | **REQ-EX-19** | 17/12/2026 | **Nuevas categorías de menú (`Desayunos` y `Postres`)** en sucursal Los Boomwalos (`establecimiento_id = 2`, `parent_id = null`, `area = COCINA`, sin emojis) para que el encargado cargue *Desayuno Buffet*, *Desayuno Buffet Kids* y postres. | `Boomwalos-POS` (PC local) | ✅ Hecho | Creadas en `POS-NUEVO` |
 | **REQ-EX-21** | 18/12/2026 | **Actualizar los códigos geográficos del formulario CCF del cobro:** sustituir departamento, municipio y distrito de texto libre por desplegables dependientes basados en los catálogos MH actuales; validar combinaciones y avisar/limpiar códigos antiguos inválidos al cargar contribuyentes frecuentes. | `Boomwalos-POS` | ✅ Hecho | Implementado 20/12/2026 · `CatalogoGeoMh`, `catalogo:geo:verificar`, evidencia en `docs/evidencia/catalogos-mh/` |
+| **REQ-EX-22** | 20/12/2026 | **Buscador y validación de la actividad económica (CAT-019) del receptor en el modal CCF:** reemplazar los campos de texto libre de código y descripción de actividad por un buscador con resultados seleccionables; elegir una actividad completa ambos campos, validar la pareja contra CAT-019 en servidor y tratar de forma explícita los frecuentes legados. El conteo agregado de frecuentes es el primer paso para dimensionar el impacto. | `Boomwalos-POS` (`ChargeOrder`, `CobroService`, catálogo CAT-019 local) | ✅ Hecho | Implementado 20/12/2026 · `CatalogoActividadMh`, `catalogo:actividad:verificar`, evidencia en `docs/evidencia/catalogos-mh/` |
 
 ---
 
@@ -152,6 +153,66 @@ Se evaluó la propuesta de **no eliminar la restricción de un pago por pedido**
 - Revisar posteriormente el formulario `VentaFiscalPosResource` de invalidación `01 → CCF`, que todavía permite texto libre.
 - Confirmar el flujo completo en ApiFact: `DteTranslatorService::normalizeMunicipio()` conserva códigos de dos dígitos, pero para un nombre que no sea código usa el fallback `14`. El POS actual envía el código, así que este fallback no invalida el alcance propuesto; sí debe corregirse antes de depender de nombres enviados por el Portal.
 - El Portal mantiene municipio en texto libre y requiere un cambio independiente para usar códigos vigentes de municipio y distrito.
+
+### REQ-EX-22 · Actividad económica CAT-019 del receptor en el modal CCF (20/12/2026) — ✅ Implementado 20/12/2026
+
+- **Estado:** ✅ Implementado y verificado localmente en `Boomwalos-POS` (20/12/2026), con aprobación del cliente y las tres precisiones acordadas: conservar las dos regresiones de NIT duplicado de `REQ-EX-21`, aclarar en la ayuda que la selección confirma pertenencia a CAT-019 pero no correspondencia con el NRC, y validar dentro de `CobroService::validateCcfReceptor()` sin cambiar su firma (ya se invoca solo en la rama DTE-03). **No desplegado.**
+- **Solicitud del cliente:**
+  > *"Asimismo, deberíamos hacer lo mismo que hicimos con departamentos, municipio y distrito con el código de actividad y la descripción de la actividad."*
+- **Alcance:** únicamente los campos `codActividad` y `descActividad` del receptor en el modal CCF de cobro (`ChargeOrder`). Incluye la validación defensiva en `guardarDatosCcf()`, en `charge()` y en `CobroService::validateCcfReceptor()` cuando `tipo_dte = '03'`. **Fuera de alcance, sin cambios:** actividad del emisor, impresoras, invalidación `01 → CCF`, Portal, ApiFact, `REQ-EX-20`, rama de factura `01`, esquema del DTE y migraciones de BD.
+
+#### Fuente y resumen verificado de CAT-019
+
+Fuente: pestaña `CAT-019 Código de Actividad Económica` del XLSX oficial ya versionado en `docs/evidencia/catalogos-mh/catalogos-facturacion-electronica-2026-07-01.xlsx` (SHA-256 `e86d7edc…`, 92,223 bytes). Se verificó que contiene:
+
+- **774 códigos únicos**, todos de **5 dígitos** y sin duplicados; **79 códigos inician con cero**.
+- **111 filas de encabezado de grupo** sin código (aparte de la fila de encabezados de columnas) que no son actividades y deben ignorarse.
+- Descripciones de **5 a 144 caracteres** (caben en `descActividad` del esquema `fe-ccf-v4.json`, `maxLength: 150`, y en la columna `desc_actividad`).
+
+Referencia funcional: Manual Funcional MH, campos del receptor, página 44 (`https://transparencia.mh.gob.sv/downloads/pdf/700-DGII-MN-2023-002.pdf#page=44`): la actividad del receptor debe corresponder a una actividad registrada según su NRC y la descripción debe describir esa actividad.
+
+#### Criterios aprobados
+
+1. **Catálogo local versionado:** generar un JSON estático de CAT-019 como **lista de objetos** `[{codigo: "01111", nombre: "..."}]`, conservando códigos como texto y sin pérdida de ceros iniciales; verificar hash y conteos contra el XLSX de forma reproducible (extractor específico para CAT-019, sin leer el XLSX en cada request).
+2. **UX de búsqueda:** reemplazar los dos inputs de texto libre por un buscador con resultados seleccionables por **código o descripción** (sin distinguir mayúsculas ni acentos), con lista acotada de resultados y navegación por teclado. No usar un desplegable nativo de 774 opciones.
+3. **Selección conjunta:** elegir una actividad completa `codActividad` y `descActividad` de forma atómica; el servidor valida que la pareja coincida exactamente con CAT-019 antes de guardar y de cobrar.
+4. **Presentación responsable:** mostrar la actividad seleccionada como una **opción del catálogo MH**, no como confirmación de que corresponde al NRC del receptor; el catálogo ayuda a seleccionar y estandarizar, pero la correspondencia con el contribuyente es responsabilidad del operador/contribuyente.
+5. **Frecuentes legados — código inexistente:** avisar y bloquear guardado/cobro hasta seleccionar una actividad válida.
+6. **Frecuentes legados — descripción distinta con código válido:** mostrar aviso y **proponer** la descripción oficial; la corrección requiere acción explícita del operador y nunca se reescribe la descripción guardada en silencio. Persistir solo cuando “Guardar en contribuyentes frecuentes” esté marcado; si está desmarcado, conservar el registro legado.
+7. **Validación defensiva:** `CobroService::validateCcfReceptor()` valida CAT-019 únicamente para `tipo_dte = '03'`, sin afectar el flujo normal de factura `01`.
+8. **Conteo agregado como primer paso:** antes de implementar, consultar en producción (solo lectura) `contribuyentes_frecuentes` agrupado por `cod_actividad` y `desc_actividad` con conteos, **sin exponer NIT, NRC, nombres, correos, teléfonos, direcciones, IDs ni nombres de establecimientos**. Con esa salida se estima cuántos frecuentes tienen coincidencia exacta, descripción distinta o código inexistente frente a CAT-019.
+9. **Pruebas a incluir:** código con cero inicial (`01111`), búsqueda sin acentos, selección conjunta, código inexistente, descripción legada distinta sin reescritura silenciosa, persistencia/no persistencia en frecuentes, rechazo defensivo en cobros CCF y no afectación de factura `01`.
+
+#### Conteo agregado en producción (solo lectura)
+
+Consulta agregada por `cod_actividad` y `desc_actividad` sobre `contribuyentes_frecuentes`, sin exponer datos personales ni nombres de establecimientos: **2 frecuentes** en total.
+
+- `56101 / RESTAURANTES`: código existente; la descripción solo difiere en mayúsculas de la oficial `Restaurantes`.
+- `56101 / CONSTRUCCION DE EDIFICIOS RESIDENCIALES`: código existente con descripción incoherente; requiere corrección explícita.
+- **0** frecuentes con código inexistente. No se realizó backfill ni se modificó producción.
+
+#### Alcance implementado
+
+- **Catálogo local versionado:** `resources/catalogos/cat-actividad-mh-2026-07-01.json` (100,919 bytes; SHA-256 `21023cc1e648efb00a9c2eff48a3800bb93097afcacd856068c60d37f119aff5`) como lista JSON `actividades: [{codigo, nombre}]` en orden oficial, con códigos de 5 dígitos como texto (conserva los 79 ceros iniciales), 774 actividades únicas y 111 filas de grupo descartadas. La etiqueta de versión es `Catálogo MH CAT-019 publicado el 20/12/2026` (fecha de publicación del XLSX).
+- **Soporte:** `app/Support/CatalogoActividadMh.php` (`actividades()`, `buscar()` por tokens en código/descripción sin distinguir mayúsculas ni acentos con límite de 40 resultados, `coincidencias()`, `existe()`, `descripcion()`, `esOficial()` exacta, `validar()`, `etiqueta()`, `version()`).
+- **Verificación reproducible:** `php artisan catalogo:actividad:verificar` (`app/Console/Commands/CatalogoActividadVerificar.php`) valida SHA-256, tamaño del XLSX, extrae el bloque CAT-019, comprueba 774/79/111 y longitudes 5–144, exige coincidencia exacta y en el mismo orden de la lista JSON, y valida la API de `CatalogoActividadMh`. Resultado al 20/12/2026: en verde.
+- **UI del modal CCF (`charge-order.blade.php`):** se reemplazaron los dos inputs de texto libre por una tarjeta de actividad seleccionada con botón “Cambiar” y un buscador (`wire:model.live.debounce.200ms="busquedaActividad"`) con resultados seleccionables como botones enfocables (navegación por teclado con Tab/Enter/Espacio), sin `<select>` de 774 opciones. La nota de ayuda indica que seleccionar confirma que código y descripción pertenecen a CAT-019, **no** que correspondan al NRC del receptor.
+- **Selección conjunta:** `seleccionarActividad()` asigna de forma atómica `codActividad` y `descActividad` oficiales; un código inexistente se rechaza sin modificar la pareja. `guardarDatosCcf()` y la rama `tipoDte === '03'` de `charge()` validan la pareja con `CatalogoActividadMh::validar()` antes de geografía y de invocar el cobro.
+- **Frecuentes legados:** `seleccionarContribuyente()`, `abrirModalCcf()` y los cambios de departamento/municipio ejecutan la depuración de actividad: código inexistente avisa, limpia código y descripción y bloquea guardar/cobrar; descripción distinta con código válido avisa con la descripción oficial propuesta y muestra el botón “Aplicar descripción oficial”, sin reescribir en silencio. La persistencia del frecuente solo ocurre si “Guardar en contribuyentes frecuentes” está marcado; si se desmarca, el registro legado se conserva intacto (comportamiento cubierto por prueba).
+- **Validación defensiva:** `CobroService::validateCcfReceptor()` sustituye la regex de formato por `CatalogoActividadMh::validar()`; conserva su firma y solo se ejecuta en la rama DTE-03, sin afectar la factura `01`.
+- **Regresiones `REQ-EX-21`:** se conservan sin cambios las pruebas de rechazo de NIT duplicado normalizado (`test_guardar_ccf_rechaza_cambiar_el_nit_a_uno_ya_registrado_aunque_el_existente_sea_legado_con_formato` y `test_guardar_ccf_rechaza_cambiar_el_nit_a_uno_que_choca_con_la_restriccion_unica`).
+- **Esquema y migraciones:** sin cambios; `emptyCcf()` y la estructura del payload se mantienen.
+
+#### Archivos y pruebas
+
+- `app/Support/CatalogoActividadMh.php`, `app/Console/Commands/CatalogoActividadVerificar.php`, `resources/catalogos/cat-actividad-mh-2026-07-01.json`.
+- `app/Filament/Pages/Pos/ChargeOrder.php`, `resources/views/filament/admin/pages/pos/charge-order.blade.php`, `resources/css/filament/admin/theme.css`.
+- `app/Services/CobroService.php`.
+- `tests/Unit/CatalogoActividadMhTest.php`: comando verificador en verde, 774 actividades con orden y ceros iniciales, búsqueda normalizada por acentos/mayúsculas, validación exacta de la pareja y fallo del verificador ante catálogo alterado.
+- `tests/Feature/Pos/ChargeOrderFiscalUiTest.php`: búsqueda y selección atómica (`62010`, `01111`), rechazo de código inexistente al guardar y cobrar, legado con descripción distinta con aviso y corrección explícita sin reescritura silenciosa, persistencia condicionada del frecuente, código inexistente en frecuente que se limpia y bloquea, conservación de cero inicial en BD y payload, y regresiones de NIT duplicado.
+- `tests/Feature/Fiscal/AlertarPlazosContingenciaTest.php`: rechazo defensivo en `CobroService` de código inexistente y descripción no oficial, más validación de distrito.
+- Fixtures CCF actualizados a parejas oficiales en `tests/Feature/Pos/ChargeOrderFiscalUiTest.php`, `tests/Feature/Fiscal/FacturacionAutomaticaConsumidorFinalTest.php`, `tests/Feature/Fiscal/InvalidacionCcfTest.php` y `tests/Feature/Fiscal/AlertarPlazosContingenciaTest.php`.
+- Evidencia y detalle del XLSX en `docs/evidencia/catalogos-mh/README.md`.
 
 ---
 
@@ -286,3 +347,5 @@ Este requerimiento abarca **dos flujos reales distintos** que se complementan:
 | 18/12/2026 | Documentado `REQ-EX-20` (**pago mixto efectivo + tarjeta**): decisiones confirmadas (un solo cobro, efectivo a aplicar, solo en cobro, portal con desglose). Validación contra el Manual Oficial MH (validaciones pág. 105, campos 153–156; definición del campo 156 en pág. 73–74) y esquemas `fe-f-v2`/`fe-ccf-v4`: `pagos` es arreglo sin límite efectivo de cantidad (`maxLength: 3` está en `pagos.items` objeto y no aplica), suma = total, `condicionOperacion = 1`, referencia máx. 50. Queda **abierto** el criterio de referencia del efectivo `01` por contradicción entre pág. 105 y la definición del campo 156 (se valida con prueba controlada). Se ajusta el modelo recomendado a **pago agregado único por pedido + tabla `pago_detalles`** con lectura compatible con históricos sin backfill obligatorio (`UNION ALL` excluyendo pagos con detalles). Sin cambios de código en esta fase. |
 | 18/12/2026 | Registrado `REQ-EX-21` (**dropdowns geográficos dependientes para el modal CCF de cobro**), pendiente de aprobación e implementación; se documentan fuente MH, verificación de `06/23/14` y Cabañas `10/11`, normalización de frecuentes legados y seguimientos separados para invalidación, ApiFact y Portal. Sin cambios de código. |
 | 20/12/2026 | **Implementado y verificado `REQ-EX-21`** en `Boomwalos-POS`: catálogo `resources/catalogos/cat-geo-mh-2026-07-01.json` con evidencia oficial en `docs/evidencia/catalogos-mh/` (XLSX 92,223 bytes, SHA-256 `e86d7edc…`; portada V 1.1 / slug v1.2), `CatalogoGeoMh`, comando `catalogo:geo:verificar` en verde (14/44/262 + `00`, 51 alias versionados, Cabañas `09/10` Este y `09/11` Oeste), selects dependientes en el modal CCF de `ChargeOrder`, validación jerárquica, exclusión de `00` como decisión de alcance del producto y saneamiento de frecuentes legados con aviso. Pruebas unitarias y feature dirigidas en verde. `REQ-EX-20` sigue pendiente. |
+| 20/12/2026 | Registrado `REQ-EX-22` (**buscador y validación de actividad económica CAT-019 del receptor en el modal CCF**) como pendiente, sin implementar: catálogo local versionado de 774 códigos (79 con cero inicial, 111 filas de grupo a ignorar), búsqueda por código/descripción, selección conjunta, validación defensiva en cobros CCF (`tipo_dte = '03'`) y tratamiento explícito de frecuentes legados sin reescritura silenciosa. El conteo agregado de frecuentes en producción es el primer paso y la actividad se presenta como opción del catálogo, no como confirmación de correspondencia con el NRC. Sin cambios de código. |
+| 20/12/2026 | **Implementado y verificado localmente `REQ-EX-22`** en `Boomwalos-POS` (sin commit, push ni despliegue): catálogo `resources/catalogos/cat-actividad-mh-2026-07-01.json` (774 actividades, 79 ceros iniciales, 111 grupos ignorados; 100,919 bytes; SHA-256 `21023cc1…`), `CatalogoActividadMh`, comando `catalogo:actividad:verificar` en verde, buscador y selección atómica CAT-019 en el modal CCF con nota de que no confirma correspondencia con el NRC, aviso con propuesta oficial y corrección explícita para legados sin reescritura silenciosa, limpieza y bloqueo ante código inexistente, validación defensiva en `CobroService::validateCcfReceptor()` solo DTE-03 y conservación del legado si no se guarda el frecuente. Conteo producción: 2 frecuentes (descripción solo en mayúsculas / descripción incoherente) y 0 con código inexistente; sin backfill. Regresiones `REQ-EX-21` de NIT duplicado conservadas. Pruebas unitarias, de `tests/Feature/Pos` y fiscales dirigidas en verde; suite completa con única falla ajena conocida `PosFlowConfigurationTest::test_counter_payment_prints_only_lines_not_sent_before`. |

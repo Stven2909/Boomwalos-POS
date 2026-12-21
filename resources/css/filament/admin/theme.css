@@ -6671,6 +6671,10 @@ body:has(.bw-pos-order-page) {
     gap: 6px;
 }
 
+.bw-pos-ccf-results[hidden] {
+    display: none;
+}
+
 .bw-pos-ccf-result-item {
     display: flex;
     flex-direction: column;
@@ -6689,6 +6693,24 @@ body:has(.bw-pos-order-page) {
     background: var(--bw-secondary);
 }
 
+.bw-pos-ccf-result-item.is-active {
+    border-color: var(--bw-primary);
+    background: var(--bw-secondary);
+    box-shadow: 0 0 0 1px var(--bw-primary) inset;
+}
+
+.bw-pos-ccf-result-empty {
+    grid-column: 1 / -1;
+    padding: 10px 12px;
+    color: #797482;
+    font-size: 12px;
+}
+
+.bw-pos-ccf-result-item:focus-visible {
+    outline: 2px solid var(--bw-primary);
+    outline-offset: 1px;
+}
+
 .bw-pos-ccf-result-item strong {
     color: #202027;
     font-size: 13px;
@@ -6705,6 +6727,7 @@ body:has(.bw-pos-order-page) {
     display: flex;
     align-items: center;
     justify-content: space-between;
+    flex-wrap: wrap;
     gap: 10px;
     padding: 10px 12px;
     border: 1.5px solid #c9b7d6;
@@ -6732,7 +6755,7 @@ body:has(.bw-pos-order-page) {
 .bw-pos-ccf-selected-actions {
     display: inline-flex;
     gap: 6px;
-    shrink: 0;
+    flex-shrink: 0;
 }
 
 .bw-pos-ccf-dialog {
@@ -6770,7 +6793,7 @@ body:has(.bw-pos-order-page) {
     grid-column: span 2;
 }
 
-.bw-pos-ccf-field span {
+.bw-pos-ccf-field > span {
     color: #5b5563;
     font-size: 11px;
     font-weight: 750;

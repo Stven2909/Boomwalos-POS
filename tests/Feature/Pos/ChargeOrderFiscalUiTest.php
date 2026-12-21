@@ -169,7 +169,7 @@ class ChargeOrderFiscalUiTest extends TestCase
             'nrc' => '123456-7',
             'nombre' => 'Empresa Frecuente S.A. de C.V.',
             'cod_actividad' => '62010',
-            'desc_actividad' => 'Desarrollo de software',
+            'desc_actividad' => 'Programación Informática',
             'departamento' => '06',
             'municipio' => '23',
             'distrito' => '14',
@@ -208,8 +208,8 @@ class ChargeOrderFiscalUiTest extends TestCase
             ->set('ccf.nit', '0614-990101-101-9')
             ->set('ccf.nrc', '987654-3')
             ->set('ccf.nombre', 'Comercial Nueva S.A. de C.V.')
-            ->set('ccf.codActividad', '47110')
-            ->set('ccf.descActividad', 'Comercio al por menor')
+            ->set('ccf.codActividad', '56101')
+            ->set('ccf.descActividad', 'Restaurantes')
             ->set('ccf.departamento', '06')
             ->set('ccf.municipio', '23')
             ->set('ccf.distrito', '')
@@ -310,8 +310,8 @@ class ChargeOrderFiscalUiTest extends TestCase
             ->set('ccf.nit', '0614-990101-101-9')
             ->set('ccf.nrc', '987654-3')
             ->set('ccf.nombre', 'Comercial Nueva S.A. de C.V.')
-            ->set('ccf.codActividad', '47110')
-            ->set('ccf.descActividad', 'Comercio al por menor')
+            ->set('ccf.codActividad', '56101')
+            ->set('ccf.descActividad', 'Restaurantes')
             ->set('ccf.direccion', 'Avenida Jerusalén #10')
             ->set('ccf.departamento', '06')
             ->assertSee('23 — San Salvador Centro')
@@ -400,8 +400,8 @@ class ChargeOrderFiscalUiTest extends TestCase
             ->set('ccf.nit', '0614-990101-101-9')
             ->set('ccf.nrc', '987654-3')
             ->set('ccf.nombre', 'Comercial Cabañas S.A. de C.V.')
-            ->set('ccf.codActividad', '47110')
-            ->set('ccf.descActividad', 'Comercio al por menor')
+            ->set('ccf.codActividad', '56101')
+            ->set('ccf.descActividad', 'Restaurantes')
             ->set('ccf.direccion', 'Barrio El Centro')
             ->set('ccf.municipio', '10')
             ->assertSee('06 — Sensuntepeque')
@@ -429,7 +429,7 @@ class ChargeOrderFiscalUiTest extends TestCase
             'nrc' => '123456-7',
             'nombre' => 'Empresa Legado Municipio S.A. de C.V.',
             'cod_actividad' => '62010',
-            'desc_actividad' => 'Desarrollo de software',
+            'desc_actividad' => 'Programación Informática',
             'departamento' => '06',
             'municipio' => '14',
             'distrito' => '14',
@@ -462,7 +462,7 @@ class ChargeOrderFiscalUiTest extends TestCase
             'nrc' => '123456-8',
             'nombre' => 'Empresa Legado Distrito S.A. de C.V.',
             'cod_actividad' => '62010',
-            'desc_actividad' => 'Desarrollo de software',
+            'desc_actividad' => 'Programación Informática',
             'departamento' => '06',
             'municipio' => '23',
             'distrito' => '01',
@@ -484,7 +484,7 @@ class ChargeOrderFiscalUiTest extends TestCase
             'nrc' => '123456-9',
             'nombre' => 'Empresa Legado Departamento S.A. de C.V.',
             'cod_actividad' => '62010',
-            'desc_actividad' => 'Desarrollo de software',
+            'desc_actividad' => 'Programación Informática',
             'departamento' => '99',
             'municipio' => '23',
             'distrito' => '14',
@@ -511,7 +511,7 @@ class ChargeOrderFiscalUiTest extends TestCase
             'nrc' => '123457-0',
             'nombre' => 'Empresa Legado Persistente S.A. de C.V.',
             'cod_actividad' => '62010',
-            'desc_actividad' => 'Desarrollo de software',
+            'desc_actividad' => 'Programación Informática',
             'departamento' => '06',
             'municipio' => '14',
             'distrito' => '14',
@@ -558,7 +558,7 @@ class ChargeOrderFiscalUiTest extends TestCase
             'nrc' => '123458-0',
             'nombre' => 'Empresa Legado Sin Guardar S.A. de C.V.',
             'cod_actividad' => '62010',
-            'desc_actividad' => 'Desarrollo de software',
+            'desc_actividad' => 'Programación Informática',
             'departamento' => '06',
             'municipio' => '14',
             'distrito' => '14',
@@ -599,7 +599,7 @@ class ChargeOrderFiscalUiTest extends TestCase
             'nrc' => '123459-0',
             'nombre' => 'Empresa Existente S.A. de C.V.',
             'cod_actividad' => '62010',
-            'desc_actividad' => 'Desarrollo de software',
+            'desc_actividad' => 'Programación Informática',
             'departamento' => '06',
             'municipio' => '23',
             'distrito' => '14',
@@ -613,7 +613,7 @@ class ChargeOrderFiscalUiTest extends TestCase
             'nrc' => '123457-0',
             'nombre' => 'Empresa Legado Duplicado S.A. de C.V.',
             'cod_actividad' => '62010',
-            'desc_actividad' => 'Desarrollo de software',
+            'desc_actividad' => 'Programación Informática',
             'departamento' => '06',
             'municipio' => '14',
             'distrito' => '14',
@@ -669,7 +669,7 @@ class ChargeOrderFiscalUiTest extends TestCase
             'nrc' => '123459-0',
             'nombre' => 'Empresa Existente S.A. de C.V.',
             'cod_actividad' => '62010',
-            'desc_actividad' => 'Desarrollo de software',
+            'desc_actividad' => 'Programación Informática',
             'departamento' => '06',
             'municipio' => '23',
             'distrito' => '14',
@@ -683,7 +683,7 @@ class ChargeOrderFiscalUiTest extends TestCase
             'nrc' => '123457-0',
             'nombre' => 'Empresa Legado Duplicado S.A. de C.V.',
             'cod_actividad' => '62010',
-            'desc_actividad' => 'Desarrollo de software',
+            'desc_actividad' => 'Programación Informática',
             'departamento' => '06',
             'municipio' => '14',
             'distrito' => '14',
@@ -727,5 +727,278 @@ class ChargeOrderFiscalUiTest extends TestCase
         $this->assertSame('06', $legado->departamento);
         $this->assertSame('23', $legado->municipio);
         $this->assertSame('14', $legado->distrito);
+    }
+
+    public function test_modal_ccf_busca_actividad_sin_acentos_y_selecciona_pareja_oficial(): void
+    {
+        Queue::fake();
+
+        $pedido = $this->nuevoPedido();
+
+        $componente = Livewire::test(ChargeOrder::class, ['pedido' => $pedido])
+            ->call('seleccionarTipoDte', '03')
+            ->call('abrirModalCcf')
+            ->assertSet('ccfModalOpen', true)
+            ->assertSet('mostrarBuscadorActividad', true)
+            ->assertSee('Cód. actividad (CAT-019)')
+            ->assertSee('no confirma que corresponda al NRC del receptor')
+            ->set('busquedaActividad', 'programacion informatica')
+            ->assertSee('62010')
+            ->assertSee('Programación Informática')
+            ->call('seleccionarActividad', '62010')
+            ->assertSet('ccf.codActividad', '62010')
+            ->assertSet('ccf.descActividad', 'Programación Informática')
+            ->assertSet('mostrarBuscadorActividad', false)
+            ->assertSet('ccfModalError', null)
+            ->call('abrirBuscadorActividad')
+            ->set('busquedaActividad', '01111')
+            ->assertSee('01111')
+            ->call('seleccionarActividad', '01111')
+            ->assertSet('ccf.codActividad', '01111')
+            ->assertSet('ccf.descActividad', 'Cultivo de cereales excepto arroz y para forrajes')
+            ->assertSet('mostrarBuscadorActividad', false);
+
+        $this->assertSame('01111', $componente->get('ccf.codActividad'));
+    }
+
+    public function test_busqueda_actividad_ccf_es_accesible_y_permite_recorrer_seleccionar_y_cerrar_con_teclado(): void
+    {
+        $pedido = $this->nuevoPedido();
+
+        $componente = Livewire::test(ChargeOrder::class, ['pedido' => $pedido])
+            ->call('seleccionarTipoDte', '03')
+            ->call('abrirModalCcf')
+            ->assertSee('role="combobox"', false)
+            ->assertSee('aria-controls="ccf-actividad-options"', false)
+            ->assertSee('role="listbox"', false)
+            ->assertSee('Usa ↑ y ↓ para recorrer resultados, Enter para seleccionar y Escape para cerrar la lista.')
+            ->set('busquedaActividad', '01111')
+            ->call('moverIndiceActividad', 1)
+            ->assertSet('indiceActividadActivo', 0)
+            ->assertSee('aria-activedescendant="ccf-actividad-option-0"', false)
+            ->call('seleccionarActividadActiva')
+            ->assertSet('ccf.codActividad', '01111')
+            ->assertSet('ccf.descActividad', 'Cultivo de cereales excepto arroz y para forrajes')
+            ->assertSet('mostrarResultadosActividad', false)
+            ->call('abrirBuscadorActividad')
+            ->set('busquedaActividad', 'restaurantes')
+            ->call('cerrarPopupActividad')
+            ->assertSet('mostrarResultadosActividad', false)
+            ->assertSet('indiceActividadActivo', -1);
+
+        $componente->call('abrirBuscadorActividad')
+            ->set('busquedaActividad', 'restaurantes')
+            ->call('moverIndiceActividad', -1)
+            ->assertSet('indiceActividadActivo', fn ($indice) => $indice >= 0)
+            ->call('moverIndiceActividad', 1)
+            ->assertSet('indiceActividadActivo', 0);
+    }
+
+    public function test_ccf_rechaza_codigo_de_actividad_inexistente_al_guardar_y_cobrar(): void
+    {
+        Queue::fake();
+
+        $pedido = $this->nuevoPedido();
+
+        $componente = Livewire::test(ChargeOrder::class, ['pedido' => $pedido])
+            ->call('seleccionarTipoDte', '03')
+            ->call('abrirModalCcf')
+            ->set('ccf.nit', '0614-990101-101-9')
+            ->set('ccf.nrc', '987654-3')
+            ->set('ccf.nombre', 'Comercial Nueva S.A. de C.V.')
+            ->set('ccf.codActividad', '47110')
+            ->set('ccf.descActividad', 'Comercio al por menor')
+            ->set('ccf.departamento', '06')
+            ->set('ccf.municipio', '23')
+            ->set('ccf.distrito', '14')
+            ->set('ccf.direccion', 'Avenida Jerusalén #10')
+            ->set('guardarContribuyenteFrecuente', true)
+            ->call('guardarDatosCcf')
+            ->assertSet('ccfModalOpen', true)
+            ->assertSet('ccfModalError', fn ($val) => is_string($val) && str_contains($val, 'no existe en el catálogo MH vigente'));
+
+        $this->assertDatabaseCount('contribuyentes_frecuentes', 0);
+
+        $componente
+            ->set('montoRecibido', '5.00')
+            ->call('charge')
+            ->assertSet('feedback', fn ($val) => is_string($val) && str_contains($val, 'no existe en el catálogo MH vigente'));
+
+        $this->assertDatabaseCount('pagos', 0);
+        $this->assertDatabaseCount('ventas_fiscales_pos', 0);
+    }
+
+    public function test_ccf_con_codigo_valido_y_descripcion_distinta_avisa_y_exige_correccion_explicita(): void
+    {
+        Queue::fake();
+
+        $legado = ContribuyenteFrecuente::create([
+            'establecimiento_id' => $this->establishment->getKey(),
+            'nit' => '0614-120318-555-0',
+            'nrc' => '123460-0',
+            'nombre' => 'Empresa Actividad Legada S.A. de C.V.',
+            'cod_actividad' => '62010',
+            'desc_actividad' => 'Desarrollo de software',
+            'departamento' => '06',
+            'municipio' => '23',
+            'distrito' => '14',
+            'complemento' => 'Centro de San Salvador',
+            'correo' => null,
+        ]);
+
+        $pedido = $this->nuevoPedido();
+
+        $componente = Livewire::test(ChargeOrder::class, ['pedido' => $pedido])
+            ->call('seleccionarTipoDte', '03')
+            ->call('seleccionarContribuyente', $legado->getKey())
+            ->assertSet('ccf.codActividad', '62010')
+            ->assertSet('ccf.descActividad', 'Desarrollo de software')
+            ->assertSet('ccfModalAviso', fn ($val) => is_string($val)
+                && str_contains($val, 'no coincide con la oficial')
+                && str_contains($val, 'Programación Informática'))
+            ->call('abrirModalCcf')
+            ->assertSee('Aplicar descripción oficial')
+            ->call('guardarDatosCcf')
+            ->assertSet('ccfModalOpen', true)
+            ->assertSet('ccfModalError', fn ($val) => is_string($val)
+                && str_contains($val, 'no coincide')
+                && str_contains($val, 'Programación Informática'));
+
+        $this->assertDatabaseHas('contribuyentes_frecuentes', [
+            'id' => $legado->getKey(),
+            'desc_actividad' => 'Desarrollo de software',
+        ]);
+
+        $componente
+            ->set('montoRecibido', '5.00')
+            ->call('charge')
+            ->assertSet('feedback', fn ($val) => is_string($val) && str_contains($val, 'Programación Informática'));
+
+        $this->assertDatabaseCount('pagos', 0);
+
+        $componente
+            ->call('aplicarDescripcionOficialActividad')
+            ->assertSet('ccf.descActividad', 'Programación Informática')
+            ->assertSet('ccfModalAviso', null)
+            ->assertSet('ccfModalError', null)
+            ->set('guardarContribuyenteFrecuente', false)
+            ->call('guardarDatosCcf')
+            ->assertSet('ccfModalOpen', false)
+            ->assertSet('ccfModalError', null)
+            ->set('metodoPago', MetodoPago::TARJETA->value)
+            ->set('tarjetaAprobada', true)
+            ->call('charge');
+
+        $legado->refresh();
+        $this->assertSame('Desarrollo de software', $legado->desc_actividad);
+
+        $venta = VentaFiscalPos::where('pedido_id', $pedido->getKey())->firstOrFail();
+        $this->assertSame('62010', $venta->cola->payload_envio['cliente']['codActividad']);
+        $this->assertSame('Programación Informática', $venta->cola->payload_envio['cliente']['descActividad']);
+    }
+
+    public function test_ccf_frecuente_legado_con_codigo_inexistente_se_limpia_y_bloquea_guardar_y_cobrar(): void
+    {
+        Queue::fake();
+
+        $legado = ContribuyenteFrecuente::create([
+            'establecimiento_id' => $this->establishment->getKey(),
+            'nit' => '0614-120318-556-0',
+            'nrc' => '123461-0',
+            'nombre' => 'Empresa Actividad Inexistente S.A. de C.V.',
+            'cod_actividad' => '47110',
+            'desc_actividad' => 'Comercio al por menor',
+            'departamento' => '06',
+            'municipio' => '23',
+            'distrito' => '14',
+            'complemento' => 'Centro de San Salvador',
+            'correo' => null,
+        ]);
+
+        $pedido = $this->nuevoPedido();
+
+        $componente = Livewire::test(ChargeOrder::class, ['pedido' => $pedido])
+            ->call('seleccionarTipoDte', '03')
+            ->call('seleccionarContribuyente', $legado->getKey())
+            ->assertSet('ccf.codActividad', '')
+            ->assertSet('ccf.descActividad', '')
+            ->assertSet('ccfModalAviso', fn ($val) => is_string($val)
+                && str_contains($val, '47110')
+                && str_contains($val, 'no existe en el catálogo MH CAT-019 vigente')
+                && str_contains($val, 'Se limpiaron código y descripción'))
+            ->call('abrirModalCcf')
+            ->assertSet('mostrarBuscadorActividad', true)
+            ->call('guardarDatosCcf')
+            ->assertSet('ccfModalOpen', true)
+            ->assertSet('ccfModalError', fn ($val) => is_string($val)
+                && str_contains($val, 'código de actividad')
+                && str_contains($val, 'descripción de actividad'));
+
+        $componente
+            ->set('montoRecibido', '5.00')
+            ->call('charge')
+            ->assertSet('feedback', fn ($val) => is_string($val) && str_contains($val, 'catálogo MH CAT-019'));
+
+        $this->assertDatabaseCount('pagos', 0);
+        $this->assertDatabaseHas('contribuyentes_frecuentes', [
+            'id' => $legado->getKey(),
+            'cod_actividad' => '47110',
+            'desc_actividad' => 'Comercio al por menor',
+        ]);
+
+        $componente
+            ->set('busquedaActividad', 'restaurantes')
+            ->assertSee('56101')
+            ->call('seleccionarActividad', '56101')
+            ->assertSet('ccf.codActividad', '56101')
+            ->assertSet('ccf.descActividad', 'Restaurantes')
+            ->assertSet('ccfModalAviso', null)
+            ->set('guardarContribuyenteFrecuente', true)
+            ->call('guardarDatosCcf')
+            ->assertSet('ccfModalOpen', false)
+            ->assertSet('ccfModalError', null);
+
+        $legado->refresh();
+        $this->assertSame('56101', $legado->cod_actividad);
+        $this->assertSame('Restaurantes', $legado->desc_actividad);
+    }
+
+    public function test_ccf_conserva_el_cero_inicial_del_codigo_de_actividad_al_guardar_y_enviar(): void
+    {
+        Queue::fake();
+
+        $contribuyente = ContribuyenteFrecuente::create([
+            'establecimiento_id' => $this->establishment->getKey(),
+            'nit' => '0614-120318-557-0',
+            'nrc' => '123462-0',
+            'nombre' => 'Empresa Agrícola S.A. de C.V.',
+            'cod_actividad' => '01111',
+            'desc_actividad' => 'Cultivo de cereales excepto arroz y para forrajes',
+            'departamento' => '06',
+            'municipio' => '23',
+            'distrito' => '14',
+            'complemento' => 'Centro de San Salvador',
+            'correo' => null,
+        ]);
+
+        $pedido = $this->nuevoPedido();
+
+        Livewire::test(ChargeOrder::class, ['pedido' => $pedido])
+            ->call('seleccionarTipoDte', '03')
+            ->call('seleccionarContribuyente', $contribuyente->getKey())
+            ->assertSet('ccf.codActividad', '01111')
+            ->assertSet('ccfModalAviso', null)
+            ->call('abrirModalCcf')
+            ->assertSee('01111 — Cultivo de cereales excepto arroz y para forrajes')
+            ->call('guardarDatosCcf')
+            ->assertSet('ccfModalOpen', false)
+            ->assertSet('ccfModalError', null)
+            ->set('metodoPago', MetodoPago::TARJETA->value)
+            ->set('tarjetaAprobada', true)
+            ->call('charge');
+
+        $venta = VentaFiscalPos::where('pedido_id', $pedido->getKey())->firstOrFail();
+        $this->assertSame('01111', $venta->cola->payload_envio['cliente']['codActividad']);
+        $this->assertSame('Cultivo de cereales excepto arroz y para forrajes', $venta->cola->payload_envio['cliente']['descActividad']);
     }
 }

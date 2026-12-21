@@ -1,8 +1,10 @@
-# Evidencia · Catálogos geográficos MH para CCF (`REQ-EX-21`)
+# Evidencia · Catálogos MH geográficos y CAT-019 para CCF (`REQ-EX-21` / `REQ-EX-22`)
 
 Esta carpeta conserva la fuente oficial y la fuente auxiliar usadas para construir
-`resources/catalogos/cat-geo-mh-2026-07-01.json`, y permite reproducir la
-verificación con `php artisan catalogo:geo:verificar`.
+`resources/catalogos/cat-geo-mh-2026-07-01.json` y
+`resources/catalogos/cat-actividad-mh-2026-07-01.json`, y permite reproducir la
+verificación con `php artisan catalogo:geo:verificar` y
+`php artisan catalogo:actividad:verificar`.
 
 ## 1. Archivo oficial del MH
 
@@ -213,7 +215,75 @@ desmarca “Guardar en contribuyentes frecuentes”.
 > `vendor/bin/phpunit` directo o un directorio temporal limpio:
 > `php -d sys_temp_dir="C:\Users\steve\AppData\Local\Temp\opencode" vendor\bin\phpunit ...`.
 
-## 7. Decisiones de alcance del producto
+## 7. Catálogo CAT-019 de actividad económica y búsqueda en el POS (`REQ-EX-22`)
+
+El bloque **CAT-019** del mismo XLSX oficial (SHA-256
+`e86d7edc503d876564cd2bf9b251fb100f838199330c0c513048f4075669b2c6`)
+se versionó como lista de objetos en
+`resources/catalogos/cat-actividad-mh-2026-07-01.json` (100,919 bytes;
+SHA-256 `21023cc1e648efb00a9c2eff48a3800bb93097afcacd856068c60d37f119aff5`).
+Cada objeto conserva `codigo` y `nombre` como texto, en el orden oficial, para no
+perder ceros iniciales:
+
+```json
+{ "codigo": "01111", "nombre": "Cultivo de cereales excepto arroz y para forrajes" }
+```
+
+Conteos verificados contra el XLSX:
+
+| Dato | Valor |
+|---|---:|
+| Actividades únicas | 774 |
+| Códigos con cero inicial | 79 |
+| Filas de grupo sin código ignoradas | 111 |
+| Longitud mínima/máxima de descripción | 5 / 144 caracteres |
+
+El comando `catalogo:actividad:verificar` recalcula el SHA-256 y el tamaño del
+XLSX, extrae el bloque CAT-019, comprueba los conteos y exige que la lista JSON
+versionada coincida exactamente (mismo orden, códigos y descripciones) con el
+XLSX. También valida que `CatalogoActividadMh` busque `62010` sin acentos y
+conserve `01111` como código de texto. Resultado de la última ejecución
+(2026-12-20):
+
+```text
+Catálogo de actividad económica MH (CAT-019) verificado correctamente.
+XLSX: docs/evidencia/catalogos-mh/catalogos-facturacion-electronica-2026-07-01.xlsx
+Bytes: 92223 · SHA-256: e86d7edc503d876564cd2bf9b251fb100f838199330c0c513048f4075669b2c6
+Conteos verificados: 774 actividades únicas, 79 con cero inicial y 111 filas de grupo ignoradas; descripciones de 5 a 144 caracteres.
+Catálogo local: catalogos/cat-actividad-mh-2026-07-01.json (100919 bytes).
+```
+
+Reglas aplicadas en el modal CCF (DTE-03):
+
+- La actividad se elige desde un buscador por código o descripción que no
+  distingue mayúsculas ni acentos; no hay entradas libres ni un `<select>` de 774
+  opciones.
+- Al seleccionar un resultado se fijan de forma atómica `codActividad` y
+  `descActividad` con la pareja oficial. La ayuda del modal aclara que la
+  selección confirma pertenencia a CAT-019, **no** correspondencia con el NRC del
+  receptor.
+- Un código inexistente en un frecuente legado se avisa y se limpia al cargarlo;
+  guardar y cobrar quedan bloqueados hasta seleccionar una actividad válida. El
+  registro frecuente solo se corrige en BD si se guarda con “Guardar en
+  contribuyentes frecuentes” marcado.
+- Un código válido con descripción distinta se avisa con la descripción oficial
+  propuesta y exige que el operador pulse “Aplicar descripción oficial” o elija
+  otra actividad; no se reescribe en silencio. La validación también se aplica
+  en `CobroService::validateCcfReceptor()` (rama DTE-03) y al cobrar desde el POS.
+- No se modificó el esquema del DTE ni se añadieron migraciones.
+
+Pruebas automatizadas:
+
+```bash
+vendor/bin/phpunit tests/Unit/CatalogoActividadMhTest.php tests/Feature/Pos/ChargeOrderFiscalUiTest.php
+```
+
+Cubren la verificación contra el XLSX y su fallo ante un catálogo alterado, la
+búsqueda normalizada, la selección atómica, el rechazo de códigos inexistentes,
+el aviso con propuesta oficial sin reescritura silenciosa, la conservación de
+ceros iniciales al cobrar y la persistencia condicionada del frecuente.
+
+## 8. Decisiones de alcance del producto
 
 - **Caso `00`:** `fe-ccf-v4.json` exige `receptor.nit` como cadena y `receptor.nrc`
   como propiedad (admite nulo), y sus campos geográficos son cadenas sin enum ni

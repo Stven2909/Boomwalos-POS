@@ -24,6 +24,7 @@ use App\Models\TrabajoImpresion;
 use App\Models\User;
 use App\Services\Portal\PortalSnapshotRegistrar;
 use App\Services\Printing\ComandaDispatcher;
+use App\Support\CatalogoActividadMh;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -396,9 +397,12 @@ class CobroService
         }
 
         $codActividad = trim((string) ($receptor['codActividad'] ?? ''));
-        if (preg_match('/^\d{5,6}$/', $codActividad) !== 1) {
+        $descActividad = trim((string) ($receptor['descActividad'] ?? ''));
+        $errorActividad = CatalogoActividadMh::validar($codActividad, $descActividad);
+
+        if ($errorActividad !== null) {
             throw ValidationException::withMessages([
-                'ccf' => 'El código de actividad económica (CAT-019) debe contener 5 o 6 dígitos numéricos.',
+                'ccf' => $errorActividad,
             ]);
         }
 

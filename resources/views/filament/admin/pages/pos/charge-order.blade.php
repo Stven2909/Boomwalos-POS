@@ -559,14 +559,96 @@
                                 <span>Nombre comercial</span>
                                 <input type="text" wire:model="ccf.nombreComercial" maxlength="150" placeholder="Opcional" class="bw-pos-compact-input">
                             </label>
-                            <label class="bw-pos-ccf-field">
+                            <div class="bw-pos-ccf-field is-span-2">
                                 <span>Cód. actividad (CAT-019) *</span>
-                                <input type="text" wire:model="ccf.codActividad" maxlength="10" placeholder="62010" class="bw-pos-compact-input">
-                            </label>
-                            <label class="bw-pos-ccf-field">
-                                <span>Descripción actividad *</span>
-                                <input type="text" wire:model="ccf.descActividad" maxlength="150" placeholder="Actividad económica" class="bw-pos-compact-input">
-                            </label>
+
+                                @if ($this->actividadCcfSeleccionada)
+                                    <div class="bw-pos-ccf-selected">
+                                        <div class="bw-pos-ccf-selected-info">
+                                            <strong>{{ $this->actividadCcfSeleccionada['codigo'] }} — {{ $this->actividadCcfSeleccionada['nombre'] }}</strong>
+                                            <span>{{ $this->catalogoActividadVersion }}</span>
+                                        </div>
+                                        <div class="bw-pos-ccf-selected-actions">
+                                            @if ($this->actividadCcfDescripcionDistinta)
+                                                <button type="button" wire:click="aplicarDescripcionOficialActividad" class="bw-pos-email-btn is-primary">Aplicar descripción oficial</button>
+                                            @endif
+                                            <button type="button" wire:click="abrirBuscadorActividad" class="bw-pos-email-btn">Cambiar</button>
+                                        </div>
+                                    </div>
+                                @else
+                                    <p class="bw-pos-fiscal-hint">
+                                        Selecciona una actividad económica del catálogo MH CAT-019; no se aceptan códigos ni descripciones libres.
+                                    </p>
+                                @endif
+
+                                @if ($mostrarBuscadorActividad || ! $this->actividadCcfSeleccionada)
+                                    <div class="bw-pos-ccf-search-row">
+                                        <div class="bw-pos-email-input-wrap">
+                                            <x-heroicon-o-magnifying-glass class="h-4 w-4 shrink-0" aria-hidden="true" />
+                                            <input
+                                                type="search"
+                                                wire:model.live.debounce.200ms="busquedaActividad"
+                                                placeholder="Buscar por código o descripción (sin distinguir mayúsculas ni acentos)..."
+                                                class="bw-pos-email-input"
+                                                aria-label="Buscar actividad económica CAT-019"
+                                                aria-describedby="ccf-actividad-ayuda"
+                                                role="combobox"
+                                                aria-autocomplete="list"
+                                                aria-haspopup="listbox"
+                                                aria-controls="ccf-actividad-options"
+                                                aria-expanded="{{ $mostrarResultadosActividad ? 'true' : 'false' }}"
+                                                aria-activedescendant="{{ $mostrarResultadosActividad && $indiceActividadActivo >= 0 ? 'ccf-actividad-option-'.$indiceActividadActivo : '' }}"
+                                                wire:keydown.arrow-down.prevent="moverIndiceActividad(1)"
+                                                wire:keydown.arrow-up.prevent="moverIndiceActividad(-1)"
+                                                wire:keydown.enter.prevent="seleccionarActividadActiva"
+                                                wire:keydown.escape.prevent="cerrarPopupActividad"
+                                            >
+                                        </div>
+                                        @if ($this->actividadCcfSeleccionada)
+                                            <button type="button" wire:click="cerrarBuscadorActividad" class="bw-pos-email-btn">Cancelar</button>
+                                        @endif
+                                    </div>
+                                    <p id="ccf-actividad-ayuda" class="bw-pos-fiscal-hint">
+                                        Usa ↑ y ↓ para recorrer resultados, Enter para seleccionar y Escape para cerrar la lista.
+                                    </p>
+
+                                    <div id="ccf-actividad-options" class="bw-pos-ccf-results" role="listbox" aria-label="Resultados del catálogo CAT-019" @if (! $mostrarResultadosActividad) hidden @endif>
+                                        @if ($mostrarResultadosActividad)
+                                            @if ($this->actividadesCcf !== [])
+                                                @foreach ($this->actividadesCcf as $actividad)
+                                                    <button
+                                                        type="button"
+                                                        wire:key="actividad-{{ $actividad['codigo'] }}"
+                                                        wire:click="seleccionarActividad('{{ $actividad['codigo'] }}')"
+                                                        id="ccf-actividad-option-{{ $loop->index }}"
+                                                        role="option"
+                                                        tabindex="-1"
+                                                        aria-selected="{{ $indiceActividadActivo === $loop->index ? 'true' : 'false' }}"
+                                                        class="bw-pos-ccf-result-item {{ $indiceActividadActivo === $loop->index ? 'is-active' : '' }}"
+                                                    >
+                                                        <strong>{{ $actividad['codigo'] }}</strong>
+                                                        <span>{{ $actividad['nombre'] }}</span>
+                                                    </button>
+                                                @endforeach
+                                            @else
+                                                <div class="bw-pos-ccf-result-empty" role="option" aria-disabled="true" aria-selected="false">
+                                                    No hay actividades que coincidan con la búsqueda.
+                                                </div>
+                                            @endif
+                                        @endif
+                                    </div>
+
+                                    @if ($mostrarResultadosActividad && $this->actividadesCcfTruncadas)
+                                        <p class="bw-pos-fiscal-hint">
+                                            Mostrando {{ count($this->actividadesCcf) }} de {{ $this->actividadesCcfTotal }} coincidencias. Refina la búsqueda por código o descripción.
+                                        </p>
+                                    @endif
+                                @endif
+
+                                <p class="bw-pos-ccf-catalog-note">
+                                    {{ $this->catalogoActividadVersion }} · Seleccionar una actividad confirma que código y descripción pertenecen a CAT-019; no confirma que corresponda al NRC del receptor.
+                                </p>
+                            </div>
                             <label class="bw-pos-ccf-field">
                                 <span>Departamento *</span>
                                 <select wire:model.live="ccf.departamento" class="bw-pos-compact-input">

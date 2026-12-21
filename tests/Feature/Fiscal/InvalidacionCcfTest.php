@@ -142,7 +142,7 @@ class InvalidacionCcfTest extends TestCase
             'nombre' => 'Empresa Cliente S.A. de C.V.',
             'nombre_comercial' => 'Empresa Cliente',
             'cod_actividad' => '62010',
-            'desc_actividad' => 'Programación informática',
+            'desc_actividad' => 'Programación Informática',
             'departamento' => '06',
             'municipio' => '23',
             'distrito' => '14',

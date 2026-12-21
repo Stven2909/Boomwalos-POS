@@ -183,7 +183,7 @@ class AlertarPlazosContingenciaTest extends TestCase
         $this->assertStringContainsString('ambiente=00', $render);
     }
 
-    public function test_ccf_rechaza_codigos_mh_fuera_de_formato_en_cobro_service(): void
+    public function test_ccf_rechaza_actividad_fuera_de_cat019_y_distrito_fuera_de_formato_en_cobro_service(): void
     {
         Queue::fake();
 
@@ -204,7 +204,7 @@ class AlertarPlazosContingenciaTest extends TestCase
                         'nit' => '06141203181110',
                         'nrc' => '1234567',
                         'nombre' => 'Empresa Formato S.A.',
-                        'codActividad' => '62', // inválido: debe ser 5-6 dígitos
+                        'codActividad' => '62', // inexistente en CAT-019
                         'descActividad' => 'Programación',
                         'departamento' => '06',
                         'municipio' => '23',
@@ -213,7 +213,7 @@ class AlertarPlazosContingenciaTest extends TestCase
                     ],
                 ],
             );
-            $this->fail('Debió rechazar codActividad fuera de formato.');
+            $this->fail('Debió rechazar codActividad inexistente en CAT-019.');
         } catch (ValidationException $e) {
             $this->assertArrayHasKey('ccf', $e->errors());
         }
@@ -232,7 +232,34 @@ class AlertarPlazosContingenciaTest extends TestCase
                         'nrc' => '1234567',
                         'nombre' => 'Empresa Formato S.A.',
                         'codActividad' => '62010',
-                        'descActividad' => 'Programación',
+                        'descActividad' => 'Desarrollo de software', // descripción no oficial
+                        'departamento' => '06',
+                        'municipio' => '23',
+                        'distrito' => '14',
+                        'direccion' => 'San Salvador',
+                    ],
+                ],
+            );
+            $this->fail('Debió rechazar descripción de actividad distinta a la oficial de CAT-019.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('ccf', $e->errors());
+        }
+
+        try {
+            app(CobroService::class)->charge(
+                $pedido->fresh(),
+                MetodoPago::EFECTIVO,
+                '5.00',
+                $this->cashier,
+                null,
+                [
+                    'tipo_dte' => '03',
+                    'receptor' => [
+                        'nit' => '06141203181110',
+                        'nrc' => '1234567',
+                        'nombre' => 'Empresa Formato S.A.',
+                        'codActividad' => '62010',
+                        'descActividad' => 'Programación Informática',
                         'departamento' => '06',
                         'municipio' => '23',
                         'distrito' => '1', // inválido: debe ser 2 dígitos
@@ -244,5 +271,7 @@ class AlertarPlazosContingenciaTest extends TestCase
         } catch (ValidationException $e) {
             $this->assertArrayHasKey('ccf', $e->errors());
         }
+
+        $this->assertDatabaseCount('pagos', 0);
     }
 }

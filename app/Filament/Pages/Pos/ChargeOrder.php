@@ -16,6 +16,7 @@ use App\Services\CobroService;
 use App\Services\ConfiguracionService;
 use App\Services\Orders\OrderLinePresenter;
 use App\Services\PedidoService;
+use App\Support\CatalogoActividadMh;
 use App\Support\CatalogoGeoMh;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Validation\ValidationException;
@@ -41,6 +42,14 @@ class ChargeOrder extends PosPage
     public string $correoCliente = '';
 
     public string $busquedaContribuyente = '';
+
+    public string $busquedaActividad = '';
+
+    public bool $mostrarBuscadorActividad = false;
+
+    public bool $mostrarResultadosActividad = true;
+
+    public int $indiceActividadActivo = -1;
 
     public ?int $selectedContribuyenteId = null;
 
@@ -183,6 +192,10 @@ class ChargeOrder extends PosPage
         $this->ccf = $contribuyente->toReceptorArray();
         $this->ccfModalError = null;
         $this->ccfModalAviso = $this->depurarCcfSeleccionado();
+        $this->busquedaActividad = '';
+        $this->mostrarBuscadorActividad = false;
+        $this->mostrarResultadosActividad = true;
+        $this->indiceActividadActivo = -1;
         if (filled($contribuyente->correo)) {
             $this->correoCliente = (string) $contribuyente->correo;
         }
@@ -194,7 +207,12 @@ class ChargeOrder extends PosPage
     {
         $this->selectedContribuyenteId = null;
         $this->ccf = $this->emptyCcf();
+        $this->ccfModalError = null;
         $this->ccfModalAviso = null;
+        $this->busquedaActividad = '';
+        $this->mostrarBuscadorActividad = false;
+        $this->mostrarResultadosActividad = true;
+        $this->indiceActividadActivo = -1;
         $this->feedback = null;
     }
 
@@ -207,10 +225,11 @@ class ChargeOrder extends PosPage
         if (trim((string) ($this->ccf['correo'] ?? '')) === '' && trim($this->correoCliente) !== '') {
             $this->ccf['correo'] = trim($this->correoCliente);
         }
-        $aviso = $this->depurarCcfSeleccionado();
-        if ($aviso !== null) {
-            $this->ccfModalAviso = $aviso;
-        }
+        $this->ccfModalAviso = $this->depurarCcfSeleccionado();
+        $this->busquedaActividad = '';
+        $this->mostrarBuscadorActividad = ! CatalogoActividadMh::existe(trim((string) ($this->ccf['codActividad'] ?? '')));
+        $this->mostrarResultadosActividad = true;
+        $this->indiceActividadActivo = -1;
         $this->ccfModalOpen = true;
     }
 
@@ -219,15 +238,122 @@ class ChargeOrder extends PosPage
         $this->ccfModalOpen = false;
         $this->ccfModalError = null;
         $this->ccfModalAviso = null;
+        $this->busquedaActividad = '';
+        $this->mostrarBuscadorActividad = false;
+        $this->mostrarResultadosActividad = true;
+        $this->indiceActividadActivo = -1;
+    }
+
+    public function abrirBuscadorActividad(): void
+    {
+        $this->busquedaActividad = '';
+        $this->mostrarBuscadorActividad = true;
+        $this->mostrarResultadosActividad = true;
+        $this->indiceActividadActivo = -1;
+        $this->ccfModalError = null;
+    }
+
+    public function cerrarBuscadorActividad(): void
+    {
+        $this->busquedaActividad = '';
+        $this->mostrarBuscadorActividad = false;
+        $this->mostrarResultadosActividad = false;
+        $this->indiceActividadActivo = -1;
+    }
+
+    public function cerrarPopupActividad(): void
+    {
+        $this->mostrarResultadosActividad = false;
+        $this->indiceActividadActivo = -1;
+    }
+
+    public function moverIndiceActividad(int $paso): void
+    {
+        $cantidad = count($this->actividadesCcf);
+
+        if ($cantidad === 0 || $paso === 0) {
+            $this->indiceActividadActivo = -1;
+
+            return;
+        }
+
+        $this->mostrarResultadosActividad = true;
+
+        if ($this->indiceActividadActivo < 0) {
+            $this->indiceActividadActivo = $paso > 0 ? 0 : $cantidad - 1;
+
+            return;
+        }
+
+        $this->indiceActividadActivo = ($this->indiceActividadActivo + $paso + $cantidad) % $cantidad;
+    }
+
+    public function seleccionarActividadActiva(): void
+    {
+        $actividad = $this->actividadesCcf[$this->indiceActividadActivo] ?? null;
+
+        if (! is_array($actividad) || ! isset($actividad['codigo'])) {
+            return;
+        }
+
+        $this->seleccionarActividad((string) $actividad['codigo']);
+    }
+
+    public function seleccionarActividad(string $codigo): void
+    {
+        $codigo = trim($codigo);
+        $nombre = CatalogoActividadMh::descripcion($codigo);
+
+        if ($nombre === null) {
+            $this->ccfModalError = 'La actividad seleccionada no existe en el catálogo MH CAT-019. Selecciona una actividad válida.';
+
+            return;
+        }
+
+        $this->ccf['codActividad'] = $codigo;
+        $this->ccf['descActividad'] = $nombre;
+        $this->busquedaActividad = '';
+        $this->mostrarBuscadorActividad = false;
+        $this->mostrarResultadosActividad = false;
+        $this->indiceActividadActivo = -1;
+        $this->ccfModalError = null;
+        $this->ccfModalAviso = $this->depurarCcfSeleccionado();
+    }
+
+    public function aplicarDescripcionOficialActividad(): void
+    {
+        $codigo = trim((string) ($this->ccf['codActividad'] ?? ''));
+        $descripcionOficial = CatalogoActividadMh::descripcion($codigo);
+
+        if ($descripcionOficial === null) {
+            $this->ccfModalError = 'El código de actividad seleccionado no existe en el catálogo MH CAT-019. Selecciona una actividad válida.';
+
+            return;
+        }
+
+        $this->ccf['descActividad'] = $descripcionOficial;
+        $this->busquedaActividad = '';
+        $this->mostrarBuscadorActividad = false;
+        $this->mostrarResultadosActividad = false;
+        $this->indiceActividadActivo = -1;
+        $this->ccfModalError = null;
+        $this->ccfModalAviso = $this->depurarCcfSeleccionado();
     }
 
     public function updated(string $name, mixed $value = null): void
     {
+        if ($name === 'busquedaActividad') {
+            $this->mostrarResultadosActividad = true;
+            $this->indiceActividadActivo = -1;
+
+            return;
+        }
+
         if ($name === 'ccf.departamento') {
             $this->ccf['municipio'] = '';
             $this->ccf['distrito'] = '';
             $this->ccfModalError = null;
-            $this->ccfModalAviso = null;
+            $this->ccfModalAviso = $this->avisoActividadCcfActual();
 
             return;
         }
@@ -235,7 +361,7 @@ class ChargeOrder extends PosPage
         if ($name === 'ccf.municipio') {
             $this->ccf['distrito'] = '';
             $this->ccfModalError = null;
-            $this->ccfModalAviso = null;
+            $this->ccfModalAviso = $this->avisoActividadCcfActual();
         }
     }
 
@@ -433,8 +559,9 @@ class ChargeOrder extends PosPage
             return;
         }
 
-        if (preg_match('/^\d{5,6}$/', $codActividad) !== 1) {
-            $this->ccfModalError = 'El código de actividad económica (CAT-019) debe tener 5 o 6 dígitos numéricos.';
+        $errorActividad = CatalogoActividadMh::validar($codActividad, $descActividad);
+        if ($errorActividad !== null) {
+            $this->ccfModalError = $errorActividad;
 
             return;
         }
@@ -539,6 +666,8 @@ class ChargeOrder extends PosPage
 
         $this->ccfModalError = null;
         $this->ccfModalAviso = null;
+        $this->busquedaActividad = '';
+        $this->mostrarBuscadorActividad = false;
         $this->ccfModalOpen = false;
         $this->feedback = null;
     }
@@ -614,6 +743,17 @@ class ChargeOrder extends PosPage
             ];
 
             if ($this->tipoDte === '03') {
+                $errorActividadCcf = CatalogoActividadMh::validar(
+                    trim((string) ($this->ccf['codActividad'] ?? '')),
+                    trim((string) ($this->ccf['descActividad'] ?? '')),
+                );
+
+                if ($errorActividadCcf !== null) {
+                    $this->feedback = $errorActividadCcf;
+
+                    return;
+                }
+
                 $departamentoCcf = trim((string) ($this->ccf['departamento'] ?? ''));
                 $municipioCcf = trim((string) ($this->ccf['municipio'] ?? ''));
                 $distritoCcf = trim((string) ($this->ccf['distrito'] ?? ''));
@@ -752,6 +892,63 @@ class ChargeOrder extends PosPage
     public function getCatalogoGeoVersionProperty(): string
     {
         return CatalogoGeoMh::version();
+    }
+
+    /**
+     * @return list<array{codigo: string, nombre: string, etiqueta: string}>
+     */
+    public function getActividadesCcfProperty(): array
+    {
+        return CatalogoActividadMh::buscar($this->busquedaActividad, CatalogoActividadMh::LIMITE_BUSQUEDA_DEFECTO);
+    }
+
+    public function getActividadesCcfTotalProperty(): int
+    {
+        return CatalogoActividadMh::coincidencias($this->busquedaActividad);
+    }
+
+    public function getActividadesCcfTruncadasProperty(): bool
+    {
+        return $this->actividadesCcfTotal > count($this->actividadesCcf);
+    }
+
+    /**
+     * @return array{codigo: string, nombre: string, oficial: string, etiqueta: string}|null
+     */
+    public function getActividadCcfSeleccionadaProperty(): ?array
+    {
+        $codigo = trim((string) ($this->ccf['codActividad'] ?? ''));
+        $oficial = CatalogoActividadMh::descripcion($codigo);
+
+        if ($oficial === null) {
+            return null;
+        }
+
+        $descripcionGuardada = trim((string) ($this->ccf['descActividad'] ?? ''));
+
+        return [
+            'codigo' => $codigo,
+            'nombre' => $descripcionGuardada !== '' ? $descripcionGuardada : $oficial,
+            'oficial' => $oficial,
+            'etiqueta' => CatalogoActividadMh::etiqueta($codigo, $descripcionGuardada !== '' ? $descripcionGuardada : $oficial),
+        ];
+    }
+
+    public function getActividadCcfDescripcionOficialProperty(): ?string
+    {
+        return CatalogoActividadMh::descripcion(trim((string) ($this->ccf['codActividad'] ?? '')));
+    }
+
+    public function getActividadCcfDescripcionDistintaProperty(): bool
+    {
+        $oficial = $this->actividadCcfDescripcionOficial;
+
+        return $oficial !== null && trim((string) ($this->ccf['descActividad'] ?? '')) !== $oficial;
+    }
+
+    public function getCatalogoActividadVersionProperty(): string
+    {
+        return CatalogoActividadMh::version();
     }
 
     public function getRequiereIdentificacionProperty(): bool
@@ -995,38 +1192,98 @@ class ChargeOrder extends PosPage
 
     private function depurarCcfSeleccionado(): ?string
     {
+        $avisos = [];
+
         $departamento = trim((string) ($this->ccf['departamento'] ?? ''));
         $municipio = trim((string) ($this->ccf['municipio'] ?? ''));
         $distrito = trim((string) ($this->ccf['distrito'] ?? ''));
 
-        if ($departamento === '' && $municipio === '' && $distrito === '') {
+        if ($departamento !== '' || $municipio !== '' || $distrito !== '') {
+            $teniaExtranjero = in_array('00', [$departamento, $municipio, $distrito], true);
+            $depurado = CatalogoGeoMh::depurar($departamento, $municipio, $distrito);
+
+            $this->ccf['departamento'] = $depurado['departamento'];
+            $this->ccf['municipio'] = $depurado['municipio'];
+            $this->ccf['distrito'] = $depurado['distrito'];
+
+            if ($depurado['primer_nivel_invalido'] !== null) {
+                $detalle = match ($depurado['primer_nivel_invalido']) {
+                    'departamento' => 'Se limpiaron departamento, municipio y distrito.',
+                    'municipio' => 'Se limpiaron municipio y distrito.',
+                    'distrito' => 'Se limpió el distrito.',
+                    default => 'Se limpiaron los códigos geográficos inválidos.',
+                };
+
+                $notaExtranjero = $teniaExtranjero
+                    ? ' El código 00 (extranjeros) no está disponible para CCF en este POS.'
+                    : '';
+
+                $avisos[] = 'El contribuyente frecuente tenía códigos geográficos anteriores al catálogo MH vigente. '
+                    .$detalle.$notaExtranjero.' Los demás datos fiscales se conservaron; selecciona los códigos vigentes.';
+            }
+        }
+
+        $avisoActividad = $this->depurarActividadCcfFrecuente();
+
+        if ($avisoActividad !== null) {
+            $avisos[] = $avisoActividad;
+        }
+
+        return $avisos !== [] ? implode(' ', $avisos) : null;
+    }
+
+    private function depurarActividadCcfFrecuente(): ?string
+    {
+        $codActividad = trim((string) ($this->ccf['codActividad'] ?? ''));
+        $descActividad = trim((string) ($this->ccf['descActividad'] ?? ''));
+
+        if ($codActividad === '' && $descActividad === '') {
             return null;
         }
 
-        $teniaExtranjero = in_array('00', [$departamento, $municipio, $distrito], true);
-        $depurado = CatalogoGeoMh::depurar($departamento, $municipio, $distrito);
+        if ($codActividad === '' || ! CatalogoActividadMh::existe($codActividad)) {
+            $codigoMostrar = $codActividad !== '' ? $codActividad : '(vacío)';
+            $this->ccf['codActividad'] = '';
+            $this->ccf['descActividad'] = '';
 
-        $this->ccf['departamento'] = $depurado['departamento'];
-        $this->ccf['municipio'] = $depurado['municipio'];
-        $this->ccf['distrito'] = $depurado['distrito'];
+            return "El código de actividad económica '{$codigoMostrar}' del contribuyente frecuente no existe en el catálogo MH CAT-019 vigente. Se limpiaron código y descripción; selecciona una actividad válida.";
+        }
 
-        if ($depurado['primer_nivel_invalido'] === null) {
+        $descripcionOficial = (string) CatalogoActividadMh::descripcion($codActividad);
+
+        if ($descActividad !== $descripcionOficial) {
+            $descripcionMostrada = $descActividad !== '' ? "'{$descActividad}'" : '(vacía)';
+
+            return "El código de actividad {$codActividad} existe en CAT-019, pero la descripción guardada {$descripcionMostrada} no coincide con la oficial. Descripción oficial propuesta: '{$descripcionOficial}'. Aplícala explícitamente o selecciona otra actividad.";
+        }
+
+        return null;
+    }
+
+    private function avisoActividadCcfActual(): ?string
+    {
+        $codActividad = trim((string) ($this->ccf['codActividad'] ?? ''));
+        $descActividad = trim((string) ($this->ccf['descActividad'] ?? ''));
+
+        if ($codActividad === '' && $descActividad === '') {
             return null;
         }
 
-        $detalle = match ($depurado['primer_nivel_invalido']) {
-            'departamento' => 'Se limpiaron departamento, municipio y distrito.',
-            'municipio' => 'Se limpiaron municipio y distrito.',
-            'distrito' => 'Se limpió el distrito.',
-            default => 'Se limpiaron los códigos geográficos inválidos.',
-        };
+        if ($codActividad === '' || ! CatalogoActividadMh::existe($codActividad)) {
+            $codigoMostrar = $codActividad !== '' ? $codActividad : '(vacío)';
 
-        $notaExtranjero = $teniaExtranjero
-            ? ' El código 00 (extranjeros) no está disponible para CCF en este POS.'
-            : '';
+            return "El código de actividad económica '{$codigoMostrar}' no existe en el catálogo MH CAT-019 vigente. Selecciona una actividad válida.";
+        }
 
-        return 'El contribuyente frecuente tenía códigos geográficos anteriores al catálogo MH vigente. '
-            .$detalle.$notaExtranjero.' Los demás datos fiscales se conservaron; selecciona los códigos vigentes.';
+        $descripcionOficial = (string) CatalogoActividadMh::descripcion($codActividad);
+
+        if ($descActividad !== $descripcionOficial) {
+            $descripcionMostrada = $descActividad !== '' ? "'{$descActividad}'" : '(vacía)';
+
+            return "El código de actividad {$codActividad} existe en CAT-019, pero la descripción guardada {$descripcionMostrada} no coincide con la oficial. Descripción oficial propuesta: '{$descripcionOficial}'. Aplícala explícitamente o selecciona otra actividad.";
+        }
+
+        return null;
     }
 
     /**
