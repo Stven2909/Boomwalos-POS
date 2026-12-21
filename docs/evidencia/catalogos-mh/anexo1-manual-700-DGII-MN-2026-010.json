@@ -1,0 +1,683 @@
+{
+    "version": 1,
+    "fuente": {
+        "documento": "700-DGII-MN-2026-010.pdf",
+        "titulo": "Anexo 1 Codificación de Departamentos, Municipios y Distritos",
+        "url": "https://transparencia.mh.gob.sv/downloads/pdf/700-DGII-MN-2026-010.pdf",
+        "sha256": "45736a7563843ea3481cbc683e987cf0d549f720aaff1a71912d97b96f2cd729",
+        "bytes": 2643313,
+        "paginas_pdf": 14,
+        "paginas_anexo": [9, 10, 11, 12, 13, 14],
+        "nota": "El PDF oficial no tiene capa de texto. Esta es la transcripción íntegra y literal del Anexo 1 (páginas 9 a 14), con la página de cada fila para poder cotejarla contra el PDF incluido en esta carpeta. Los nombres se conservan como aparecen en el manual (mayúsculas y abreviaturas), sin corregirlos contra el catálogo."
+    },
+    "departamentos": [
+        {
+            "codigo": "01",
+            "nombre": "AHUACHAPAN",
+            "pagina": 9,
+            "municipios": [
+                {
+                    "codigo": "13",
+                    "nombre": "AHUACHAPAN NORTE",
+                    "pagina": 9,
+                    "distritos": [
+                        {"codigo": "03", "nombre": "ATIQUIZAYA", "pagina": 9},
+                        {"codigo": "05", "nombre": "EL REFUGIO", "pagina": 9},
+                        {"codigo": "09", "nombre": "SAN LORENZO", "pagina": 9},
+                        {"codigo": "12", "nombre": "TURIN", "pagina": 9}
+                    ]
+                },
+                {
+                    "codigo": "14",
+                    "nombre": "AHUACHAPAN CENTRO",
+                    "pagina": 9,
+                    "distritos": [
+                        {"codigo": "01", "nombre": "AHUACHAPAN", "pagina": 9},
+                        {"codigo": "02", "nombre": "APANECA", "pagina": 9},
+                        {"codigo": "04", "nombre": "CONCEPCION DE ATACO", "pagina": 9},
+                        {"codigo": "11", "nombre": "TACUBA", "pagina": 9}
+                    ]
+                },
+                {
+                    "codigo": "15",
+                    "nombre": "AHUACHAPAN SUR",
+                    "pagina": 9,
+                    "distritos": [
+                        {"codigo": "06", "nombre": "GUAYMANGO", "pagina": 9},
+                        {"codigo": "07", "nombre": "JUJUTLA", "pagina": 9},
+                        {"codigo": "08", "nombre": "SAN FRANCISCO MENENDEZ", "pagina": 9},
+                        {"codigo": "10", "nombre": "SAN PEDRO PUXTLA", "pagina": 9}
+                    ]
+                }
+            ]
+        },
+        {
+            "codigo": "02",
+            "nombre": "SANTA ANA",
+            "pagina": 9,
+            "municipios": [
+                {
+                    "codigo": "14",
+                    "nombre": "SANTA ANA NORTE",
+                    "pagina": 9,
+                    "distritos": [
+                        {"codigo": "06", "nombre": "MASAHUAT", "pagina": 9},
+                        {"codigo": "07", "nombre": "METAPAN", "pagina": 9},
+                        {"codigo": "11", "nombre": "STA ROSA GUACHIPILIN", "pagina": 9},
+                        {"codigo": "13", "nombre": "TEXISTEPEQUE", "pagina": 9}
+                    ]
+                },
+                {
+                    "codigo": "15",
+                    "nombre": "SANTA ANA CENTRO",
+                    "pagina": 9,
+                    "distritos": [
+                        {"codigo": "10", "nombre": "SANTA ANA", "pagina": 9}
+                    ]
+                },
+                {
+                    "codigo": "16",
+                    "nombre": "SANTA ANA ESTE",
+                    "pagina": 9,
+                    "distritos": [
+                        {"codigo": "02", "nombre": "COATEPEQUE", "pagina": 9},
+                        {"codigo": "04", "nombre": "EL CONGO", "pagina": 9}
+                    ]
+                },
+                {
+                    "codigo": "17",
+                    "nombre": "SANTA ANA OESTE",
+                    "pagina": 9,
+                    "distritos": [
+                        {"codigo": "01", "nombre": "CANDELARIA DE LA FRONTERA", "pagina": 9},
+                        {"codigo": "03", "nombre": "CHALCHUAPA", "pagina": 9},
+                        {"codigo": "05", "nombre": "EL PORVENIR", "pagina": 9},
+                        {"codigo": "08", "nombre": "SAN ANTONIO PAJONAL", "pagina": 9},
+                        {"codigo": "09", "nombre": "SAN SEBASTIAN SALITRILLO", "pagina": 9},
+                        {"codigo": "12", "nombre": "STGO DE LA FRONTERA", "pagina": 9}
+                    ]
+                }
+            ]
+        },
+        {
+            "codigo": "03",
+            "nombre": "SONSONATE",
+            "pagina": 9,
+            "municipios": [
+                {
+                    "codigo": "17",
+                    "nombre": "SONSONATE NORTE",
+                    "pagina": 9,
+                    "distritos": [
+                        {"codigo": "07", "nombre": "JUAYUA", "pagina": 9},
+                        {"codigo": "08", "nombre": "NAHUIZALCO", "pagina": 9},
+                        {"codigo": "10", "nombre": "SALCOATITAN", "pagina": 9},
+                        {"codigo": "13", "nombre": "STA CATARINA MASAHUAT", "pagina": 9}
+                    ]
+                },
+                {
+                    "codigo": "18",
+                    "nombre": "SONSONATE CENTRO",
+                    "pagina": 9,
+                    "distritos": [
+                        {"codigo": "09", "nombre": "NAHULINGO", "pagina": 9},
+                        {"codigo": "11", "nombre": "SAN ANTONIO DEL MONTE", "pagina": 9},
+                        {"codigo": "14", "nombre": "SANTO DOMINGO GUZMAN", "pagina": 9},
+                        {"codigo": "15", "nombre": "SONSONATE", "pagina": 9},
+                        {"codigo": "16", "nombre": "SONZACATE", "pagina": 9}
+                    ]
+                },
+                {
+                    "codigo": "19",
+                    "nombre": "SONSONATE ESTE",
+                    "pagina": 9,
+                    "distritos": [
+                        {"codigo": "02", "nombre": "ARMENIA", "pagina": 9},
+                        {"codigo": "03", "nombre": "CALUCO", "pagina": 9},
+                        {"codigo": "04", "nombre": "CUISNAHUAT", "pagina": 9},
+                        {"codigo": "05", "nombre": "STA ISABEL ISHUATAN", "pagina": 9},
+                        {"codigo": "06", "nombre": "IZALCO", "pagina": 9},
+                        {"codigo": "12", "nombre": "SAN JULIAN", "pagina": 9}
+                    ]
+                },
+                {
+                    "codigo": "20",
+                    "nombre": "SONSONATE OESTE",
+                    "pagina": 9,
+                    "distritos": [
+                        {"codigo": "01", "nombre": "ACAJUTLA", "pagina": 9}
+                    ]
+                }
+            ]
+        },
+        {
+            "codigo": "04",
+            "nombre": "CHALATENANGO",
+            "pagina": 9,
+            "municipios": [
+                {
+                    "codigo": "34",
+                    "nombre": "CHALATENANGO NORTE",
+                    "pagina": 9,
+                    "distritos": [
+                        {"codigo": "04", "nombre": "CITALA", "pagina": 9},
+                        {"codigo": "12", "nombre": "LA PALMA", "pagina": 9},
+                        {"codigo": "25", "nombre": "SAN IGNACIO", "pagina": 9}
+                    ]
+                },
+                {
+                    "codigo": "35",
+                    "nombre": "CHALATENANGO CENTRO",
+                    "pagina": 9,
+                    "distritos": [
+                        {"codigo": "01", "nombre": "AGUA CALIENTE", "pagina": 9},
+                        {"codigo": "08", "nombre": "DULCE NOMBRE DE MARIA", "pagina": 9},
+                        {"codigo": "10", "nombre": "EL PARAISO", "pagina": 10},
+                        {"codigo": "13", "nombre": "LA REINA", "pagina": 10},
+                        {"codigo": "16", "nombre": "NVA CONCEPCION", "pagina": 10},
+                        {"codigo": "22", "nombre": "SAN FERNANDO", "pagina": 10},
+                        {"codigo": "24", "nombre": "SAN FRANCISCO MORAZAN", "pagina": 10},
+                        {"codigo": "31", "nombre": "SAN RAFAEL", "pagina": 10},
+                        {"codigo": "32", "nombre": "SANTA RITA", "pagina": 10},
+                        {"codigo": "33", "nombre": "TEJUTLA", "pagina": 10}
+                    ]
+                },
+                {
+                    "codigo": "36",
+                    "nombre": "CHALATENANGO SUR",
+                    "pagina": 10,
+                    "distritos": [
+                        {"codigo": "02", "nombre": "ARCATAO", "pagina": 10},
+                        {"codigo": "03", "nombre": "AZACUALPA", "pagina": 10},
+                        {"codigo": "05", "nombre": "COMALAPA", "pagina": 10},
+                        {"codigo": "06", "nombre": "CONCEPCION QUEZALTEPEQUE", "pagina": 10},
+                        {"codigo": "07", "nombre": "CHALATENANGO", "pagina": 10},
+                        {"codigo": "09", "nombre": "EL CARRIZAL", "pagina": 10},
+                        {"codigo": "11", "nombre": "LA LAGUNA", "pagina": 10},
+                        {"codigo": "14", "nombre": "LAS VUELTAS", "pagina": 10},
+                        {"codigo": "15", "nombre": "NOMBRE DE JESUS", "pagina": 10},
+                        {"codigo": "17", "nombre": "NUEVA TRINIDAD", "pagina": 10},
+                        {"codigo": "18", "nombre": "OJOS DE AGUA", "pagina": 10},
+                        {"codigo": "19", "nombre": "POTONICO", "pagina": 10},
+                        {"codigo": "20", "nombre": "SAN ANTONIO DE LA CRUZ", "pagina": 10},
+                        {"codigo": "21", "nombre": "SAN ANTONIO LOS RANCHOS", "pagina": 10},
+                        {"codigo": "23", "nombre": "SAN FRANCISCO LEMPA", "pagina": 10},
+                        {"codigo": "26", "nombre": "SAN ISIDRO LABRADOR", "pagina": 10},
+                        {"codigo": "27", "nombre": "SAN JOSE CANCASQUE", "pagina": 10},
+                        {"codigo": "28", "nombre": "SAN JOSE LAS FLORES", "pagina": 10},
+                        {"codigo": "29", "nombre": "SAN LUIS DEL CARMEN", "pagina": 10},
+                        {"codigo": "30", "nombre": "SAN MIGUEL DE MERCEDES", "pagina": 10}
+                    ]
+                }
+            ]
+        },
+        {
+            "codigo": "05",
+            "nombre": "LA LIBERTAD",
+            "pagina": 10,
+            "municipios": [
+                {
+                    "codigo": "23",
+                    "nombre": "LA LIBERTAD NORTE",
+                    "pagina": 10,
+                    "distritos": [
+                        {"codigo": "12", "nombre": "QUEZALTEPEQUE", "pagina": 10},
+                        {"codigo": "16", "nombre": "SAN MATIAS", "pagina": 10},
+                        {"codigo": "17", "nombre": "SAN P TACACHICO", "pagina": 10}
+                    ]
+                },
+                {
+                    "codigo": "24",
+                    "nombre": "LA LIBERTAD CENTRO",
+                    "pagina": 10,
+                    "distritos": [
+                        {"codigo": "02", "nombre": "CIUDAD ARCE", "pagina": 10},
+                        {"codigo": "15", "nombre": "SAN JUAN OPICO", "pagina": 10}
+                    ]
+                },
+                {
+                    "codigo": "25",
+                    "nombre": "LA LIBERTAD OESTE",
+                    "pagina": 10,
+                    "distritos": [
+                        {"codigo": "03", "nombre": "COLON", "pagina": 10},
+                        {"codigo": "07", "nombre": "JAYAQUE", "pagina": 10},
+                        {"codigo": "13", "nombre": "SACACOYO", "pagina": 10},
+                        {"codigo": "19", "nombre": "TALNIQUE", "pagina": 10},
+                        {"codigo": "21", "nombre": "TEPECOYO", "pagina": 10}
+                    ]
+                },
+                {
+                    "codigo": "26",
+                    "nombre": "LA LIBERTAD ESTE",
+                    "pagina": 10,
+                    "distritos": [
+                        {"codigo": "01", "nombre": "ANTGO CUSCATLAN", "pagina": 10},
+                        {"codigo": "06", "nombre": "HUIZUCAR", "pagina": 10},
+                        {"codigo": "10", "nombre": "NUEVO CUSCATLAN", "pagina": 10},
+                        {"codigo": "14", "nombre": "SAN JOSE VILLANUEVA", "pagina": 10},
+                        {"codigo": "22", "nombre": "ZARAGOZA", "pagina": 10}
+                    ]
+                },
+                {
+                    "codigo": "27",
+                    "nombre": "LA LIBERTAD COSTA",
+                    "pagina": 10,
+                    "distritos": [
+                        {"codigo": "05", "nombre": "CHILTIUPAN", "pagina": 10},
+                        {"codigo": "08", "nombre": "JICALAPA", "pagina": 10},
+                        {"codigo": "09", "nombre": "LA LIBERTAD", "pagina": 10},
+                        {"codigo": "18", "nombre": "TAMANIQUE", "pagina": 10},
+                        {"codigo": "20", "nombre": "TEOTEPEQUE", "pagina": 10}
+                    ]
+                },
+                {
+                    "codigo": "28",
+                    "nombre": "LA LIBERTAD SUR",
+                    "pagina": 11,
+                    "distritos": [
+                        {"codigo": "04", "nombre": "COMASAGUA", "pagina": 11},
+                        {"codigo": "11", "nombre": "SANTA TECLA", "pagina": 11}
+                    ]
+                }
+            ]
+        },
+        {
+            "codigo": "06",
+            "nombre": "SAN SALVADOR",
+            "pagina": 11,
+            "municipios": [
+                {
+                    "codigo": "20",
+                    "nombre": "SAN SALVADOR NORTE",
+                    "pagina": 11,
+                    "distritos": [
+                        {"codigo": "01", "nombre": "AGUILARES", "pagina": 11},
+                        {"codigo": "05", "nombre": "EL PAISNAL", "pagina": 11},
+                        {"codigo": "06", "nombre": "GUAZAPA", "pagina": 11}
+                    ]
+                },
+                {
+                    "codigo": "21",
+                    "nombre": "SAN SALVADOR OESTE",
+                    "pagina": 11,
+                    "distritos": [
+                        {"codigo": "02", "nombre": "APOPA", "pagina": 11},
+                        {"codigo": "09", "nombre": "NEJAPA", "pagina": 11}
+                    ]
+                },
+                {
+                    "codigo": "22",
+                    "nombre": "SAN SALVADOR ESTE",
+                    "pagina": 11,
+                    "distritos": [
+                        {"codigo": "07", "nombre": "ILOPANGO", "pagina": 11},
+                        {"codigo": "13", "nombre": "SAN MARTIN", "pagina": 11},
+                        {"codigo": "17", "nombre": "SOYAPANGO", "pagina": 11},
+                        {"codigo": "18", "nombre": "TONACATEPEQUE", "pagina": 11}
+                    ]
+                },
+                {
+                    "codigo": "23",
+                    "nombre": "SAN SALVADOR CENTRO",
+                    "pagina": 11,
+                    "distritos": [
+                        {"codigo": "03", "nombre": "AYUTUXTEPEQUE", "pagina": 11},
+                        {"codigo": "04", "nombre": "CUSCATANCINGO", "pagina": 11},
+                        {"codigo": "08", "nombre": "MEJICANOS", "pagina": 11},
+                        {"codigo": "14", "nombre": "SAN SALVADOR Y CAPITAL DE LA REPUBLICA", "pagina": 11},
+                        {"codigo": "19", "nombre": "CIUDAD DELGADO", "pagina": 11}
+                    ]
+                },
+                {
+                    "codigo": "24",
+                    "nombre": "SAN SALVADOR SUR",
+                    "pagina": 11,
+                    "distritos": [
+                        {"codigo": "10", "nombre": "PANCHIMALCO", "pagina": 11},
+                        {"codigo": "11", "nombre": "ROSARIO DE MORA", "pagina": 11},
+                        {"codigo": "12", "nombre": "SAN MARCOS", "pagina": 11},
+                        {"codigo": "15", "nombre": "STG TEXACUANGOS", "pagina": 11},
+                        {"codigo": "16", "nombre": "SANTO TOMAS", "pagina": 11}
+                    ]
+                }
+            ]
+        },
+        {
+            "codigo": "07",
+            "nombre": "CUSCATLAN",
+            "pagina": 11,
+            "municipios": [
+                {
+                    "codigo": "17",
+                    "nombre": "CUSCATLAN NORTE",
+                    "pagina": 11,
+                    "distritos": [
+                        {"codigo": "06", "nombre": "ORATORIO DE CONCEPCION", "pagina": 11},
+                        {"codigo": "07", "nombre": "SAN BARTOLOME PERULAPIA", "pagina": 11},
+                        {"codigo": "09", "nombre": "SAN JOSE GUAYABAL", "pagina": 11},
+                        {"codigo": "10", "nombre": "SAN PEDRO PERULAPAN", "pagina": 11},
+                        {"codigo": "15", "nombre": "SUCHITOTO", "pagina": 11}
+                    ]
+                },
+                {
+                    "codigo": "18",
+                    "nombre": "CUSCATLAN SUR",
+                    "pagina": 11,
+                    "distritos": [
+                        {"codigo": "01", "nombre": "CANDELARIA", "pagina": 11},
+                        {"codigo": "02", "nombre": "COJUTEPEQUE", "pagina": 11},
+                        {"codigo": "03", "nombre": "EL CARMEN", "pagina": 11},
+                        {"codigo": "04", "nombre": "EL ROSARIO", "pagina": 11},
+                        {"codigo": "05", "nombre": "MONTE SAN JUAN", "pagina": 11},
+                        {"codigo": "08", "nombre": "SAN CRISTOBAL", "pagina": 11},
+                        {"codigo": "11", "nombre": "SAN RAF CEDROS", "pagina": 11},
+                        {"codigo": "12", "nombre": "SAN RAMON", "pagina": 11},
+                        {"codigo": "13", "nombre": "STA CRUZ ANALQUITO", "pagina": 11},
+                        {"codigo": "14", "nombre": "STA CRUZ MICHAPA", "pagina": 11},
+                        {"codigo": "16", "nombre": "TENANCINGO", "pagina": 11}
+                    ]
+                }
+            ]
+        },
+        {
+            "codigo": "08",
+            "nombre": "LA PAZ",
+            "pagina": 11,
+            "municipios": [
+                {
+                    "codigo": "23",
+                    "nombre": "LA PAZ OESTE",
+                    "pagina": 11,
+                    "distritos": [
+                        {"codigo": "01", "nombre": "CUYULTITAN", "pagina": 11},
+                        {"codigo": "05", "nombre": "OLOCUILTA", "pagina": 11},
+                        {"codigo": "09", "nombre": "SN FCO CHINAMEC", "pagina": 11},
+                        {"codigo": "11", "nombre": "SAN JUAN TALPA", "pagina": 11},
+                        {"codigo": "13", "nombre": "SAN LUIS TALPA", "pagina": 11},
+                        {"codigo": "15", "nombre": "SAN PEDRO MASAHUAT", "pagina": 11},
+                        {"codigo": "20", "nombre": "TAPALHUACA", "pagina": 11}
+                    ]
+                },
+                {
+                    "codigo": "24",
+                    "nombre": "LA PAZ CENTRO",
+                    "pagina": 11,
+                    "distritos": [
+                        {"codigo": "02", "nombre": "EL ROSARIO", "pagina": 11},
+                        {"codigo": "03", "nombre": "JERUSALEN", "pagina": 11},
+                        {"codigo": "04", "nombre": "MERCED LA CEIBA", "pagina": 12},
+                        {"codigo": "06", "nombre": "PARAISO OSORIO", "pagina": 12},
+                        {"codigo": "07", "nombre": "SN ANT MASAHUAT", "pagina": 12},
+                        {"codigo": "08", "nombre": "SAN EMIGDIO", "pagina": 12},
+                        {"codigo": "12", "nombre": "SAN JUAN TEPEZONTES", "pagina": 12},
+                        {"codigo": "14", "nombre": "SAN MIGUEL TEPEZONTES", "pagina": 12},
+                        {"codigo": "16", "nombre": "SAN PEDRO NONUALCO", "pagina": 12},
+                        {"codigo": "18", "nombre": "STA MARIA OSTUMA", "pagina": 12},
+                        {"codigo": "19", "nombre": "STGO NONUALCO", "pagina": 12},
+                        {"codigo": "22", "nombre": "SN LUIS LA HERRADURA", "pagina": 12}
+                    ]
+                },
+                {
+                    "codigo": "25",
+                    "nombre": "LA PAZ ESTE",
+                    "pagina": 12,
+                    "distritos": [
+                        {"codigo": "10", "nombre": "SAN JUAN NONUALCO", "pagina": 12},
+                        {"codigo": "17", "nombre": "SAN RAFAEL OBRAJUELO", "pagina": 12},
+                        {"codigo": "21", "nombre": "ZACATECOLUCA", "pagina": 12}
+                    ]
+                }
+            ]
+        },
+        {
+            "codigo": "09",
+            "nombre": "CABAÑAS",
+            "pagina": 12,
+            "municipios": [
+                {
+                    "codigo": "10",
+                    "nombre": "CABAÑAS ESTE",
+                    "pagina": 12,
+                    "distritos": [
+                        {"codigo": "02", "nombre": "GUACOTECTI", "pagina": 12},
+                        {"codigo": "05", "nombre": "SAN ISIDRO", "pagina": 12},
+                        {"codigo": "06", "nombre": "SENSUNTEPEQUE", "pagina": 12},
+                        {"codigo": "08", "nombre": "VICTORIA", "pagina": 12},
+                        {"codigo": "09", "nombre": "DOLORES", "pagina": 12}
+                    ]
+                },
+                {
+                    "codigo": "11",
+                    "nombre": "CABAÑAS OESTE",
+                    "pagina": 12,
+                    "distritos": [
+                        {"codigo": "01", "nombre": "CINQUERA", "pagina": 12},
+                        {"codigo": "03", "nombre": "ILOBASCO", "pagina": 12},
+                        {"codigo": "04", "nombre": "JUTIAPA", "pagina": 12},
+                        {"codigo": "07", "nombre": "TEJUTEPEQUE", "pagina": 12}
+                    ]
+                }
+            ]
+        },
+        {
+            "codigo": "10",
+            "nombre": "SAN VICENTE",
+            "pagina": 12,
+            "municipios": [
+                {
+                    "codigo": "14",
+                    "nombre": "SAN VICENTE NORTE",
+                    "pagina": 12,
+                    "distritos": [
+                        {"codigo": "01", "nombre": "APASTEPEQUE", "pagina": 12},
+                        {"codigo": "04", "nombre": "SANTA CLARA", "pagina": 12},
+                        {"codigo": "05", "nombre": "SANTO DOMINGO", "pagina": 12},
+                        {"codigo": "06", "nombre": "SN EST CATARINA", "pagina": 12},
+                        {"codigo": "07", "nombre": "SAN ILDEFONSO", "pagina": 12},
+                        {"codigo": "08", "nombre": "SAN LORENZO", "pagina": 12},
+                        {"codigo": "09", "nombre": "SAN SEBASTIAN", "pagina": 12}
+                    ]
+                },
+                {
+                    "codigo": "15",
+                    "nombre": "SAN VICENTE SUR",
+                    "pagina": 12,
+                    "distritos": [
+                        {"codigo": "02", "nombre": "GUADALUPE", "pagina": 12},
+                        {"codigo": "03", "nombre": "SAN CAY ISTEPEQUE", "pagina": 12},
+                        {"codigo": "10", "nombre": "SAN VICENTE", "pagina": 12},
+                        {"codigo": "11", "nombre": "TECOLUCA", "pagina": 12},
+                        {"codigo": "12", "nombre": "TEPETITAN", "pagina": 12},
+                        {"codigo": "13", "nombre": "VERAPAZ", "pagina": 12}
+                    ]
+                }
+            ]
+        },
+        {
+            "codigo": "11",
+            "nombre": "USULUTAN",
+            "pagina": 12,
+            "municipios": [
+                {
+                    "codigo": "24",
+                    "nombre": "USULUTAN NORTE",
+                    "pagina": 12,
+                    "distritos": [
+                        {"codigo": "01", "nombre": "ALEGRIA", "pagina": 12},
+                        {"codigo": "02", "nombre": "BERLIN", "pagina": 12},
+                        {"codigo": "05", "nombre": "EL TRIUNFO", "pagina": 12},
+                        {"codigo": "07", "nombre": "ESTANZUELAS", "pagina": 12},
+                        {"codigo": "09", "nombre": "JUCUAPA", "pagina": 12},
+                        {"codigo": "11", "nombre": "MERCEDES UMAÑA", "pagina": 12},
+                        {"codigo": "12", "nombre": "NUEVA GRANADA", "pagina": 13},
+                        {"codigo": "16", "nombre": "SN BUENAVENTURA", "pagina": 13},
+                        {"codigo": "21", "nombre": "STGO DE MARIA", "pagina": 13}
+                    ]
+                },
+                {
+                    "codigo": "25",
+                    "nombre": "USULUTAN ESTE",
+                    "pagina": 13,
+                    "distritos": [
+                        {"codigo": "03", "nombre": "CALIFORNIA", "pagina": 13},
+                        {"codigo": "04", "nombre": "CONCEP BATRES", "pagina": 13},
+                        {"codigo": "06", "nombre": "EREGUAYQUIN", "pagina": 13},
+                        {"codigo": "10", "nombre": "JUCUARAN", "pagina": 13},
+                        {"codigo": "13", "nombre": "OZATLAN", "pagina": 13},
+                        {"codigo": "17", "nombre": "SAN DIONISIO", "pagina": 13},
+                        {"codigo": "18", "nombre": "SANTA ELENA", "pagina": 13},
+                        {"codigo": "20", "nombre": "SANTA MARIA", "pagina": 13},
+                        {"codigo": "22", "nombre": "TECAPAN", "pagina": 13},
+                        {"codigo": "23", "nombre": "USULUTAN", "pagina": 13}
+                    ]
+                },
+                {
+                    "codigo": "26",
+                    "nombre": "USULUTAN OESTE",
+                    "pagina": 13,
+                    "distritos": [
+                        {"codigo": "08", "nombre": "JIQUILISCO", "pagina": 13},
+                        {"codigo": "14", "nombre": "PTO EL TRIUNFO", "pagina": 13},
+                        {"codigo": "15", "nombre": "SAN AGUSTIN", "pagina": 13},
+                        {"codigo": "19", "nombre": "SAN FCO JAVIER", "pagina": 13}
+                    ]
+                }
+            ]
+        },
+        {
+            "codigo": "12",
+            "nombre": "SAN MIGUEL",
+            "pagina": 13,
+            "municipios": [
+                {
+                    "codigo": "21",
+                    "nombre": "SAN MIGUEL NORTE",
+                    "pagina": 13,
+                    "distritos": [
+                        {"codigo": "01", "nombre": "CAROLINA", "pagina": 13},
+                        {"codigo": "02", "nombre": "CIUDAD BARRIOS", "pagina": 13},
+                        {"codigo": "04", "nombre": "CHAPELTIQUE", "pagina": 13},
+                        {"codigo": "11", "nombre": "NVO EDEN DE SAN JUAN", "pagina": 13},
+                        {"codigo": "13", "nombre": "SAN ANT DEL MOSCO", "pagina": 13},
+                        {"codigo": "14", "nombre": "SAN GERARDO", "pagina": 13},
+                        {"codigo": "16", "nombre": "SAN LUIS REINA", "pagina": 13},
+                        {"codigo": "19", "nombre": "SESORI", "pagina": 13}
+                    ]
+                },
+                {
+                    "codigo": "22",
+                    "nombre": "SAN MIGUEL CENTRO",
+                    "pagina": 13,
+                    "distritos": [
+                        {"codigo": "03", "nombre": "COMACARAN", "pagina": 13},
+                        {"codigo": "06", "nombre": "CHIRILAGUA", "pagina": 13},
+                        {"codigo": "09", "nombre": "MONCAGUA", "pagina": 13},
+                        {"codigo": "12", "nombre": "QUELEPA", "pagina": 13},
+                        {"codigo": "17", "nombre": "SAN MIGUEL", "pagina": 13},
+                        {"codigo": "20", "nombre": "ULUAZAPA", "pagina": 13}
+                    ]
+                },
+                {
+                    "codigo": "23",
+                    "nombre": "SAN MIGUEL OESTE",
+                    "pagina": 13,
+                    "distritos": [
+                        {"codigo": "05", "nombre": "CHINAMECA", "pagina": 13},
+                        {"codigo": "07", "nombre": "EL TRANSITO", "pagina": 13},
+                        {"codigo": "08", "nombre": "LOLOTIQUE", "pagina": 13},
+                        {"codigo": "10", "nombre": "NUEVA GUADALUPE", "pagina": 13},
+                        {"codigo": "15", "nombre": "SAN JORGE", "pagina": 13},
+                        {"codigo": "18", "nombre": "SAN RAF ORIENTE", "pagina": 13}
+                    ]
+                }
+            ]
+        },
+        {
+            "codigo": "13",
+            "nombre": "MORAZAN",
+            "pagina": 13,
+            "municipios": [
+                {
+                    "codigo": "27",
+                    "nombre": "MORAZAN NORTE",
+                    "pagina": 13,
+                    "distritos": [
+                        {"codigo": "01", "nombre": "ARAMBALA", "pagina": 13},
+                        {"codigo": "02", "nombre": "CACAOPERA", "pagina": 13},
+                        {"codigo": "03", "nombre": "CORINTO", "pagina": 13},
+                        {"codigo": "07", "nombre": "EL ROSARIO", "pagina": 13},
+                        {"codigo": "10", "nombre": "JOATECA", "pagina": 13},
+                        {"codigo": "11", "nombre": "JOCOAITIQUE", "pagina": 13},
+                        {"codigo": "14", "nombre": "MEANGUERA", "pagina": 14},
+                        {"codigo": "16", "nombre": "PERQUIN", "pagina": 14},
+                        {"codigo": "18", "nombre": "SAN FERNANDO", "pagina": 14},
+                        {"codigo": "20", "nombre": "SAN ISIDRO", "pagina": 14},
+                        {"codigo": "24", "nombre": "TOROLA", "pagina": 14}
+                    ]
+                },
+                {
+                    "codigo": "28",
+                    "nombre": "MORAZAN SUR",
+                    "pagina": 14,
+                    "distritos": [
+                        {"codigo": "04", "nombre": "CHILANGA", "pagina": 14},
+                        {"codigo": "05", "nombre": "DELIC DE CONCEP", "pagina": 14},
+                        {"codigo": "06", "nombre": "EL DIVISADERO", "pagina": 14},
+                        {"codigo": "08", "nombre": "GUALOCOCTI", "pagina": 14},
+                        {"codigo": "09", "nombre": "GUATAJIAGUA", "pagina": 14},
+                        {"codigo": "12", "nombre": "JOCORO", "pagina": 14},
+                        {"codigo": "13", "nombre": "LOLOTIQUILLO", "pagina": 14},
+                        {"codigo": "15", "nombre": "OSICALA", "pagina": 14},
+                        {"codigo": "17", "nombre": "SAN CARLOS", "pagina": 14},
+                        {"codigo": "19", "nombre": "SAN FCO GOTERA", "pagina": 14},
+                        {"codigo": "21", "nombre": "SAN SIMON", "pagina": 14},
+                        {"codigo": "22", "nombre": "SENSEMBRA", "pagina": 14},
+                        {"codigo": "23", "nombre": "SOCIEDAD", "pagina": 14},
+                        {"codigo": "25", "nombre": "YAMABAL", "pagina": 14},
+                        {"codigo": "26", "nombre": "YOLOAIQUIN", "pagina": 14}
+                    ]
+                }
+            ]
+        },
+        {
+            "codigo": "14",
+            "nombre": "LA UNION",
+            "pagina": 14,
+            "municipios": [
+                {
+                    "codigo": "19",
+                    "nombre": "LA UNION NORTE",
+                    "pagina": 14,
+                    "distritos": [
+                        {"codigo": "01", "nombre": "ANAMOROS", "pagina": 14},
+                        {"codigo": "02", "nombre": "BOLIVAR", "pagina": 14},
+                        {"codigo": "03", "nombre": "CONCEP DE OTE", "pagina": 14},
+                        {"codigo": "06", "nombre": "EL SAUCE", "pagina": 14},
+                        {"codigo": "09", "nombre": "LISLIQUE", "pagina": 14},
+                        {"codigo": "11", "nombre": "NUEVA ESPARTA", "pagina": 14},
+                        {"codigo": "12", "nombre": "PASAQUINA", "pagina": 14},
+                        {"codigo": "13", "nombre": "POLOROS", "pagina": 14},
+                        {"codigo": "15", "nombre": "SAN JOSE", "pagina": 14},
+                        {"codigo": "16", "nombre": "SANTA ROSA LIMA", "pagina": 14}
+                    ]
+                },
+                {
+                    "codigo": "20",
+                    "nombre": "LA UNION SUR",
+                    "pagina": 14,
+                    "distritos": [
+                        {"codigo": "04", "nombre": "CONCHAGUA", "pagina": 14},
+                        {"codigo": "05", "nombre": "EL CARMEN", "pagina": 14},
+                        {"codigo": "07", "nombre": "INTIPUCA", "pagina": 14},
+                        {"codigo": "08", "nombre": "LA UNION", "pagina": 14},
+                        {"codigo": "10", "nombre": "MEANG DEL GOLFO", "pagina": 14},
+                        {"codigo": "14", "nombre": "SAN ALEJO", "pagina": 14},
+                        {"codigo": "17", "nombre": "YAYANTIQUE", "pagina": 14},
+                        {"codigo": "18", "nombre": "YUCUAIQUIN", "pagina": 14}
+                    ]
+                }
+            ]
+        }
+    ]
+}

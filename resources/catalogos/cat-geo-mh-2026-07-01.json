@@ -1,0 +1,1450 @@
+{
+    "meta": {
+        "pais": "SV",
+        "normativa_dte": "2.0",
+        "etiqueta": "Catálogos MH publicados el 2026-07-01 (portada interna V 1.1; slug de descarga version-1-2)",
+        "archivo": {
+            "nombre_original": "Catálogos - Facturación Electrónica.xlsx",
+            "nombre_canonico": "catalogos-facturacion-electronica-2026-07-01.xlsx",
+            "bytes": 92223,
+            "sha256": "e86d7edc503d876564cd2bf9b251fb100f838199330c0c513048f4075669b2c6",
+            "version_interna": "1.1",
+            "version_slug": "1.2",
+            "fecha_publicacion": "2026-07-01",
+            "creado": "2025-10-08",
+            "modificado": "2026-06-29"
+        },
+        "fuente": "https://factura.gob.sv/informacion-tecnica-y-funcional/",
+        "url_descarga": "https://factura.gob.sv/download/catalogo-actualizado-del-sistema-de-facturacion-version-1-2/?wpdmdl=5353",
+        "catalogos": {
+            "departamento": "CAT-012",
+            "municipio": "CAT-013",
+            "distrito": "CAT-008"
+        },
+        "fuente_arbol": {
+            "archivo": "fuente-auxiliar-catalogo-geo-dte-v2.json",
+            "sha256": "7b02ea3c2613898d8233affedd6cc8b9c9fb487870edd0050079b1e682643fc8",
+            "licencia": "PDDL 1.0",
+            "url": "https://github.com/chivichi3143/catalogo-geo-dte-el-salvador",
+            "nota": "Propuesta de agrupación distrito→municipio contrastada contra el Manual Funcional MH 2026 (págs. 2-14) y contra CAT-012/CAT-013/CAT-008 del XLSX oficial."
+        },
+        "verificado_el": "2026-12-20"
+    },
+    "departamentos": [
+        {
+            "codigo": "01",
+            "nombre": "Ahuachapán",
+            "municipios": [
+                {
+                    "codigo": "13",
+                    "nombre": "Ahuachapán Norte",
+                    "distritos": [
+                        {
+                            "codigo": "03",
+                            "nombre": "Atiquizaya"
+                        },
+                        {
+                            "codigo": "05",
+                            "nombre": "El Refugio"
+                        },
+                        {
+                            "codigo": "09",
+                            "nombre": "San Lorenzo"
+                        },
+                        {
+                            "codigo": "12",
+                            "nombre": "Turín"
+                        }
+                    ]
+                },
+                {
+                    "codigo": "14",
+                    "nombre": "Ahuachapán Centro",
+                    "distritos": [
+                        {
+                            "codigo": "01",
+                            "nombre": "Ahuachapán"
+                        },
+                        {
+                            "codigo": "02",
+                            "nombre": "Apaneca"
+                        },
+                        {
+                            "codigo": "04",
+                            "nombre": "Concepción de Ataco"
+                        },
+                        {
+                            "codigo": "11",
+                            "nombre": "Tacuba"
+                        }
+                    ]
+                },
+                {
+                    "codigo": "15",
+                    "nombre": "Ahuachapán Sur",
+                    "distritos": [
+                        {
+                            "codigo": "06",
+                            "nombre": "Guaymango"
+                        },
+                        {
+                            "codigo": "07",
+                            "nombre": "Jujutla"
+                        },
+                        {
+                            "codigo": "08",
+                            "nombre": "San Francisco Menéndez"
+                        },
+                        {
+                            "codigo": "10",
+                            "nombre": "San Pedro Puxtla"
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "codigo": "02",
+            "nombre": "Santa Ana",
+            "municipios": [
+                {
+                    "codigo": "14",
+                    "nombre": "Santa Ana Norte",
+                    "distritos": [
+                        {
+                            "codigo": "06",
+                            "nombre": "Masahuat"
+                        },
+                        {
+                            "codigo": "07",
+                            "nombre": "Metapán"
+                        },
+                        {
+                            "codigo": "11",
+                            "nombre": "Santa Rosa Guachipilín"
+                        },
+                        {
+                            "codigo": "13",
+                            "nombre": "Texistepeque"
+                        }
+                    ]
+                },
+                {
+                    "codigo": "15",
+                    "nombre": "Santa Ana Centro",
+                    "distritos": [
+                        {
+                            "codigo": "10",
+                            "nombre": "Santa Ana"
+                        }
+                    ]
+                },
+                {
+                    "codigo": "16",
+                    "nombre": "Santa Ana Este",
+                    "distritos": [
+                        {
+                            "codigo": "02",
+                            "nombre": "Coatepeque"
+                        },
+                        {
+                            "codigo": "04",
+                            "nombre": "El Congo"
+                        }
+                    ]
+                },
+                {
+                    "codigo": "17",
+                    "nombre": "Santa Ana Oeste",
+                    "distritos": [
+                        {
+                            "codigo": "01",
+                            "nombre": "Candelaria de la Frontera"
+                        },
+                        {
+                            "codigo": "03",
+                            "nombre": "Chalchuapa"
+                        },
+                        {
+                            "codigo": "05",
+                            "nombre": "El Porvenir"
+                        },
+                        {
+                            "codigo": "08",
+                            "nombre": "San Antonio Pajonal"
+                        },
+                        {
+                            "codigo": "09",
+                            "nombre": "San Sebastián Salitrillo"
+                        },
+                        {
+                            "codigo": "12",
+                            "nombre": "Santiago de la Frontera"
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "codigo": "03",
+            "nombre": "Sonsonate",
+            "municipios": [
+                {
+                    "codigo": "17",
+                    "nombre": "Sonsonate Norte",
+                    "distritos": [
+                        {
+                            "codigo": "07",
+                            "nombre": "Juayúa"
+                        },
+                        {
+                            "codigo": "08",
+                            "nombre": "Nahuizalco"
+                        },
+                        {
+                            "codigo": "10",
+                            "nombre": "Salcoatitán"
+                        },
+                        {
+                            "codigo": "13",
+                            "nombre": "Santa Catarina Masahuat"
+                        }
+                    ]
+                },
+                {
+                    "codigo": "18",
+                    "nombre": "Sonsonate Centro",
+                    "distritos": [
+                        {
+                            "codigo": "09",
+                            "nombre": "Nahulingo"
+                        },
+                        {
+                            "codigo": "11",
+                            "nombre": "San Antonio del Monte"
+                        },
+                        {
+                            "codigo": "14",
+                            "nombre": "Santo Domingo de Guzmán"
+                        },
+                        {
+                            "codigo": "15",
+                            "nombre": "Sonsonate"
+                        },
+                        {
+                            "codigo": "16",
+                            "nombre": "Sonzacate"
+                        }
+                    ]
+                },
+                {
+                    "codigo": "19",
+                    "nombre": "Sonsonate Este",
+                    "distritos": [
+                        {
+                            "codigo": "02",
+                            "nombre": "Armenia"
+                        },
+                        {
+                            "codigo": "03",
+                            "nombre": "Caluco"
+                        },
+                        {
+                            "codigo": "04",
+                            "nombre": "Cuisnahuat"
+                        },
+                        {
+                            "codigo": "05",
+                            "nombre": "Santa Isabel Ishuatán"
+                        },
+                        {
+                            "codigo": "06",
+                            "nombre": "Izalco"
+                        },
+                        {
+                            "codigo": "12",
+                            "nombre": "San Julián"
+                        }
+                    ]
+                },
+                {
+                    "codigo": "20",
+                    "nombre": "Sonsonate Oeste",
+                    "distritos": [
+                        {
+                            "codigo": "01",
+                            "nombre": "Acajutla"
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "codigo": "04",
+            "nombre": "Chalatenango",
+            "municipios": [
+                {
+                    "codigo": "34",
+                    "nombre": "Chalatenango Norte",
+                    "distritos": [
+                        {
+                            "codigo": "04",
+                            "nombre": "Citalá"
+                        },
+                        {
+                            "codigo": "12",
+                            "nombre": "La Palma"
+                        },
+                        {
+                            "codigo": "25",
+                            "nombre": "San Ignacio"
+                        }
+                    ]
+                },
+                {
+                    "codigo": "35",
+                    "nombre": "Chalatenango Centro",
+                    "distritos": [
+                        {
+                            "codigo": "01",
+                            "nombre": "Agua Caliente"
+                        },
+                        {
+                            "codigo": "08",
+                            "nombre": "Dulce Nombre de María"
+                        },
+                        {
+                            "codigo": "10",
+                            "nombre": "El Paraíso"
+                        },
+                        {
+                            "codigo": "13",
+                            "nombre": "La Reina"
+                        },
+                        {
+                            "codigo": "16",
+                            "nombre": "Nueva Concepción"
+                        },
+                        {
+                            "codigo": "22",
+                            "nombre": "San Fernando"
+                        },
+                        {
+                            "codigo": "24",
+                            "nombre": "San Francisco Morazán"
+                        },
+                        {
+                            "codigo": "31",
+                            "nombre": "San Rafael"
+                        },
+                        {
+                            "codigo": "32",
+                            "nombre": "Santa Rita"
+                        },
+                        {
+                            "codigo": "33",
+                            "nombre": "Tejutla"
+                        }
+                    ]
+                },
+                {
+                    "codigo": "36",
+                    "nombre": "Chalatenango Sur",
+                    "distritos": [
+                        {
+                            "codigo": "02",
+                            "nombre": "Arcatao"
+                        },
+                        {
+                            "codigo": "03",
+                            "nombre": "Azacualpa"
+                        },
+                        {
+                            "codigo": "05",
+                            "nombre": "Comalapa"
+                        },
+                        {
+                            "codigo": "06",
+                            "nombre": "Concepción Quezaltepeque"
+                        },
+                        {
+                            "codigo": "07",
+                            "nombre": "Chalatenango"
+                        },
+                        {
+                            "codigo": "09",
+                            "nombre": "El Carrizal"
+                        },
+                        {
+                            "codigo": "11",
+                            "nombre": "La Laguna"
+                        },
+                        {
+                            "codigo": "14",
+                            "nombre": "Las Vueltas"
+                        },
+                        {
+                            "codigo": "15",
+                            "nombre": "Nombre de Jesús"
+                        },
+                        {
+                            "codigo": "17",
+                            "nombre": "Nueva Trinidad"
+                        },
+                        {
+                            "codigo": "18",
+                            "nombre": "Ojos de Agua"
+                        },
+                        {
+                            "codigo": "19",
+                            "nombre": "Potonico"
+                        },
+                        {
+                            "codigo": "20",
+                            "nombre": "San Antonio de la Cruz"
+                        },
+                        {
+                            "codigo": "21",
+                            "nombre": "San Antonio Los Ranchos"
+                        },
+                        {
+                            "codigo": "23",
+                            "nombre": "San Francisco Lempa"
+                        },
+                        {
+                            "codigo": "26",
+                            "nombre": "San Isidro Labrador"
+                        },
+                        {
+                            "codigo": "27",
+                            "nombre": "San José Cancasque"
+                        },
+                        {
+                            "codigo": "28",
+                            "nombre": "San José Las Flores"
+                        },
+                        {
+                            "codigo": "29",
+                            "nombre": "San Luis del Carmen"
+                        },
+                        {
+                            "codigo": "30",
+                            "nombre": "San Miguel de Mercedes"
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "codigo": "05",
+            "nombre": "La Libertad",
+            "municipios": [
+                {
+                    "codigo": "23",
+                    "nombre": "La Libertad Norte",
+                    "distritos": [
+                        {
+                            "codigo": "12",
+                            "nombre": "Quezaltepeque"
+                        },
+                        {
+                            "codigo": "16",
+                            "nombre": "San Matías"
+                        },
+                        {
+                            "codigo": "17",
+                            "nombre": "San Pablo Tacachico"
+                        }
+                    ]
+                },
+                {
+                    "codigo": "24",
+                    "nombre": "La Libertad Centro",
+                    "distritos": [
+                        {
+                            "codigo": "02",
+                            "nombre": "Ciudad Arce"
+                        },
+                        {
+                            "codigo": "15",
+                            "nombre": "San Juan Opico"
+                        }
+                    ]
+                },
+                {
+                    "codigo": "25",
+                    "nombre": "La Libertad Oeste",
+                    "distritos": [
+                        {
+                            "codigo": "03",
+                            "nombre": "Colón"
+                        },
+                        {
+                            "codigo": "07",
+                            "nombre": "Jayaque"
+                        },
+                        {
+                            "codigo": "13",
+                            "nombre": "Sacacoyo"
+                        },
+                        {
+                            "codigo": "19",
+                            "nombre": "Talnique"
+                        },
+                        {
+                            "codigo": "21",
+                            "nombre": "Tepecoyo"
+                        }
+                    ]
+                },
+                {
+                    "codigo": "26",
+                    "nombre": "La Libertad Este",
+                    "distritos": [
+                        {
+                            "codigo": "01",
+                            "nombre": "Antiguo Cuscatlán"
+                        },
+                        {
+                            "codigo": "06",
+                            "nombre": "Huizúcar"
+                        },
+                        {
+                            "codigo": "10",
+                            "nombre": "Nuevo Cuscatlán"
+                        },
+                        {
+                            "codigo": "14",
+                            "nombre": "San José Villanueva"
+                        },
+                        {
+                            "codigo": "22",
+                            "nombre": "Zaragoza"
+                        }
+                    ]
+                },
+                {
+                    "codigo": "27",
+                    "nombre": "La Libertad Costa",
+                    "distritos": [
+                        {
+                            "codigo": "05",
+                            "nombre": "Chiltiupán"
+                        },
+                        {
+                            "codigo": "08",
+                            "nombre": "Jicalapa"
+                        },
+                        {
+                            "codigo": "09",
+                            "nombre": "La Libertad"
+                        },
+                        {
+                            "codigo": "18",
+                            "nombre": "Tamanique"
+                        },
+                        {
+                            "codigo": "20",
+                            "nombre": "Teotepeque"
+                        }
+                    ]
+                },
+                {
+                    "codigo": "28",
+                    "nombre": "La Libertad Sur",
+                    "distritos": [
+                        {
+                            "codigo": "04",
+                            "nombre": "Comasagua"
+                        },
+                        {
+                            "codigo": "11",
+                            "nombre": "Santa Tecla"
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "codigo": "06",
+            "nombre": "San Salvador",
+            "municipios": [
+                {
+                    "codigo": "20",
+                    "nombre": "San Salvador Norte",
+                    "distritos": [
+                        {
+                            "codigo": "01",
+                            "nombre": "Aguilares"
+                        },
+                        {
+                            "codigo": "05",
+                            "nombre": "El Paisnal"
+                        },
+                        {
+                            "codigo": "06",
+                            "nombre": "Guazapa"
+                        }
+                    ]
+                },
+                {
+                    "codigo": "21",
+                    "nombre": "San Salvador Oeste",
+                    "distritos": [
+                        {
+                            "codigo": "02",
+                            "nombre": "Apopa"
+                        },
+                        {
+                            "codigo": "09",
+                            "nombre": "Nejapa"
+                        }
+                    ]
+                },
+                {
+                    "codigo": "22",
+                    "nombre": "San Salvador Este",
+                    "distritos": [
+                        {
+                            "codigo": "07",
+                            "nombre": "Ilopango"
+                        },
+                        {
+                            "codigo": "13",
+                            "nombre": "San Martín"
+                        },
+                        {
+                            "codigo": "17",
+                            "nombre": "Soyapango"
+                        },
+                        {
+                            "codigo": "18",
+                            "nombre": "Tonacatepeque"
+                        }
+                    ]
+                },
+                {
+                    "codigo": "23",
+                    "nombre": "San Salvador Centro",
+                    "distritos": [
+                        {
+                            "codigo": "03",
+                            "nombre": "Ayutuxtepeque"
+                        },
+                        {
+                            "codigo": "04",
+                            "nombre": "Cuscatancingo"
+                        },
+                        {
+                            "codigo": "08",
+                            "nombre": "Mejicanos"
+                        },
+                        {
+                            "codigo": "14",
+                            "nombre": "San Salvador"
+                        },
+                        {
+                            "codigo": "19",
+                            "nombre": "Ciudad Delgado"
+                        }
+                    ]
+                },
+                {
+                    "codigo": "24",
+                    "nombre": "San Salvador Sur",
+                    "distritos": [
+                        {
+                            "codigo": "10",
+                            "nombre": "Panchimalco"
+                        },
+                        {
+                            "codigo": "11",
+                            "nombre": "Rosario de Mora"
+                        },
+                        {
+                            "codigo": "12",
+                            "nombre": "San Marcos"
+                        },
+                        {
+                            "codigo": "15",
+                            "nombre": "Santiago Texacuangos"
+                        },
+                        {
+                            "codigo": "16",
+                            "nombre": "Santo Tomás"
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "codigo": "07",
+            "nombre": "Cuscatlán",
+            "municipios": [
+                {
+                    "codigo": "17",
+                    "nombre": "Cuscatlán Norte",
+                    "distritos": [
+                        {
+                            "codigo": "06",
+                            "nombre": "Oratorio de Concepción"
+                        },
+                        {
+                            "codigo": "07",
+                            "nombre": "San Bartolomé Perulapía"
+                        },
+                        {
+                            "codigo": "09",
+                            "nombre": "San José Guayabal"
+                        },
+                        {
+                            "codigo": "10",
+                            "nombre": "San Pedro Perulapán"
+                        },
+                        {
+                            "codigo": "15",
+                            "nombre": "Suchitoto"
+                        }
+                    ]
+                },
+                {
+                    "codigo": "18",
+                    "nombre": "Cuscatlán Sur",
+                    "distritos": [
+                        {
+                            "codigo": "01",
+                            "nombre": "Candelaria"
+                        },
+                        {
+                            "codigo": "02",
+                            "nombre": "Cojutepeque"
+                        },
+                        {
+                            "codigo": "03",
+                            "nombre": "El Carmen"
+                        },
+                        {
+                            "codigo": "04",
+                            "nombre": "El Rosario"
+                        },
+                        {
+                            "codigo": "05",
+                            "nombre": "Monte San Juan"
+                        },
+                        {
+                            "codigo": "08",
+                            "nombre": "San Cristóbal"
+                        },
+                        {
+                            "codigo": "11",
+                            "nombre": "San Rafael Cedros"
+                        },
+                        {
+                            "codigo": "12",
+                            "nombre": "San Ramón"
+                        },
+                        {
+                            "codigo": "13",
+                            "nombre": "Santa Cruz Analquito"
+                        },
+                        {
+                            "codigo": "14",
+                            "nombre": "Santa Cruz Michapa"
+                        },
+                        {
+                            "codigo": "16",
+                            "nombre": "Tenancingo"
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "codigo": "08",
+            "nombre": "La Paz",
+            "municipios": [
+                {
+                    "codigo": "23",
+                    "nombre": "La Paz Oeste",
+                    "distritos": [
+                        {
+                            "codigo": "01",
+                            "nombre": "Cuyultitán"
+                        },
+                        {
+                            "codigo": "05",
+                            "nombre": "Olocuilta"
+                        },
+                        {
+                            "codigo": "09",
+                            "nombre": "San Francisco Chinameca"
+                        },
+                        {
+                            "codigo": "11",
+                            "nombre": "San Juan Talpa"
+                        },
+                        {
+                            "codigo": "13",
+                            "nombre": "San Luis Talpa"
+                        },
+                        {
+                            "codigo": "15",
+                            "nombre": "San Pedro Masahuat"
+                        },
+                        {
+                            "codigo": "20",
+                            "nombre": "Tapalhuaca"
+                        }
+                    ]
+                },
+                {
+                    "codigo": "24",
+                    "nombre": "La Paz Centro",
+                    "distritos": [
+                        {
+                            "codigo": "02",
+                            "nombre": "El Rosario"
+                        },
+                        {
+                            "codigo": "03",
+                            "nombre": "Jerusalén"
+                        },
+                        {
+                            "codigo": "04",
+                            "nombre": "Mercedes La Ceiba"
+                        },
+                        {
+                            "codigo": "06",
+                            "nombre": "Paraíso de Osorio"
+                        },
+                        {
+                            "codigo": "07",
+                            "nombre": "San Antonio Masahuat"
+                        },
+                        {
+                            "codigo": "08",
+                            "nombre": "San Emigdio"
+                        },
+                        {
+                            "codigo": "12",
+                            "nombre": "San Juan Tepezontes"
+                        },
+                        {
+                            "codigo": "14",
+                            "nombre": "San Miguel Tepezontes"
+                        },
+                        {
+                            "codigo": "16",
+                            "nombre": "San Pedro Nonualco"
+                        },
+                        {
+                            "codigo": "18",
+                            "nombre": "Santa María Ostuma"
+                        },
+                        {
+                            "codigo": "19",
+                            "nombre": "Santiago Nonualco"
+                        },
+                        {
+                            "codigo": "22",
+                            "nombre": "San Luis La Herradura"
+                        }
+                    ]
+                },
+                {
+                    "codigo": "25",
+                    "nombre": "La Paz Este",
+                    "distritos": [
+                        {
+                            "codigo": "10",
+                            "nombre": "San Juan Nonualco"
+                        },
+                        {
+                            "codigo": "17",
+                            "nombre": "San Rafael Obrajuelo"
+                        },
+                        {
+                            "codigo": "21",
+                            "nombre": "Zacatecoluca"
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "codigo": "09",
+            "nombre": "Cabañas",
+            "municipios": [
+                {
+                    "codigo": "10",
+                    "nombre": "Cabañas Este",
+                    "distritos": [
+                        {
+                            "codigo": "02",
+                            "nombre": "Guacotecti"
+                        },
+                        {
+                            "codigo": "05",
+                            "nombre": "San Isidro"
+                        },
+                        {
+                            "codigo": "06",
+                            "nombre": "Sensuntepeque"
+                        },
+                        {
+                            "codigo": "08",
+                            "nombre": "Victoria"
+                        },
+                        {
+                            "codigo": "09",
+                            "nombre": "Dolores"
+                        }
+                    ]
+                },
+                {
+                    "codigo": "11",
+                    "nombre": "Cabañas Oeste",
+                    "distritos": [
+                        {
+                            "codigo": "01",
+                            "nombre": "Cinquera"
+                        },
+                        {
+                            "codigo": "03",
+                            "nombre": "Ilobasco"
+                        },
+                        {
+                            "codigo": "04",
+                            "nombre": "Jutiapa"
+                        },
+                        {
+                            "codigo": "07",
+                            "nombre": "Tejutepeque"
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "codigo": "10",
+            "nombre": "San Vicente",
+            "municipios": [
+                {
+                    "codigo": "14",
+                    "nombre": "San Vicente Norte",
+                    "distritos": [
+                        {
+                            "codigo": "01",
+                            "nombre": "Apastepeque"
+                        },
+                        {
+                            "codigo": "04",
+                            "nombre": "Santa Clara"
+                        },
+                        {
+                            "codigo": "05",
+                            "nombre": "Santo Domingo"
+                        },
+                        {
+                            "codigo": "06",
+                            "nombre": "San Esteban Catarina"
+                        },
+                        {
+                            "codigo": "07",
+                            "nombre": "San Ildefonso"
+                        },
+                        {
+                            "codigo": "08",
+                            "nombre": "San Lorenzo"
+                        },
+                        {
+                            "codigo": "09",
+                            "nombre": "San Sebastián"
+                        }
+                    ]
+                },
+                {
+                    "codigo": "15",
+                    "nombre": "San Vicente Sur",
+                    "distritos": [
+                        {
+                            "codigo": "02",
+                            "nombre": "Guadalupe"
+                        },
+                        {
+                            "codigo": "03",
+                            "nombre": "San Cayetano Istepeque"
+                        },
+                        {
+                            "codigo": "10",
+                            "nombre": "San Vicente"
+                        },
+                        {
+                            "codigo": "11",
+                            "nombre": "Tecoluca"
+                        },
+                        {
+                            "codigo": "12",
+                            "nombre": "Tepetitán"
+                        },
+                        {
+                            "codigo": "13",
+                            "nombre": "Verapaz"
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "codigo": "11",
+            "nombre": "Usulután",
+            "municipios": [
+                {
+                    "codigo": "24",
+                    "nombre": "Usulután Norte",
+                    "distritos": [
+                        {
+                            "codigo": "01",
+                            "nombre": "Alegría"
+                        },
+                        {
+                            "codigo": "02",
+                            "nombre": "Berlín"
+                        },
+                        {
+                            "codigo": "05",
+                            "nombre": "El Triunfo"
+                        },
+                        {
+                            "codigo": "07",
+                            "nombre": "Estanzuelas"
+                        },
+                        {
+                            "codigo": "09",
+                            "nombre": "Jucuapa"
+                        },
+                        {
+                            "codigo": "11",
+                            "nombre": "Mercedes Umaña"
+                        },
+                        {
+                            "codigo": "12",
+                            "nombre": "Nueva Granada"
+                        },
+                        {
+                            "codigo": "16",
+                            "nombre": "San Buenaventura"
+                        },
+                        {
+                            "codigo": "21",
+                            "nombre": "Santiago de María"
+                        }
+                    ]
+                },
+                {
+                    "codigo": "25",
+                    "nombre": "Usulután Este",
+                    "distritos": [
+                        {
+                            "codigo": "03",
+                            "nombre": "California"
+                        },
+                        {
+                            "codigo": "04",
+                            "nombre": "Concepción Batres"
+                        },
+                        {
+                            "codigo": "06",
+                            "nombre": "Ereguayquín"
+                        },
+                        {
+                            "codigo": "10",
+                            "nombre": "Jucuarán"
+                        },
+                        {
+                            "codigo": "13",
+                            "nombre": "Ozatlán"
+                        },
+                        {
+                            "codigo": "17",
+                            "nombre": "San Dionisio"
+                        },
+                        {
+                            "codigo": "18",
+                            "nombre": "Santa Elena"
+                        },
+                        {
+                            "codigo": "20",
+                            "nombre": "Santa María"
+                        },
+                        {
+                            "codigo": "22",
+                            "nombre": "Tecapán"
+                        },
+                        {
+                            "codigo": "23",
+                            "nombre": "Usulután"
+                        }
+                    ]
+                },
+                {
+                    "codigo": "26",
+                    "nombre": "Usulután Oeste",
+                    "distritos": [
+                        {
+                            "codigo": "08",
+                            "nombre": "Jiquilisco"
+                        },
+                        {
+                            "codigo": "14",
+                            "nombre": "Puerto El Triunfo"
+                        },
+                        {
+                            "codigo": "15",
+                            "nombre": "San Agustín"
+                        },
+                        {
+                            "codigo": "19",
+                            "nombre": "San Francisco Javier"
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "codigo": "12",
+            "nombre": "San Miguel",
+            "municipios": [
+                {
+                    "codigo": "21",
+                    "nombre": "San Miguel Norte",
+                    "distritos": [
+                        {
+                            "codigo": "01",
+                            "nombre": "Carolina"
+                        },
+                        {
+                            "codigo": "02",
+                            "nombre": "Ciudad Barrios"
+                        },
+                        {
+                            "codigo": "04",
+                            "nombre": "Chapeltique"
+                        },
+                        {
+                            "codigo": "11",
+                            "nombre": "Nuevo Edén de San Juan"
+                        },
+                        {
+                            "codigo": "13",
+                            "nombre": "San Antonio del Mosco"
+                        },
+                        {
+                            "codigo": "14",
+                            "nombre": "San Gerardo"
+                        },
+                        {
+                            "codigo": "16",
+                            "nombre": "San Luis de la Reina"
+                        },
+                        {
+                            "codigo": "19",
+                            "nombre": "Sesori"
+                        }
+                    ]
+                },
+                {
+                    "codigo": "22",
+                    "nombre": "San Miguel Centro",
+                    "distritos": [
+                        {
+                            "codigo": "03",
+                            "nombre": "Comacarán"
+                        },
+                        {
+                            "codigo": "06",
+                            "nombre": "Chirilagua"
+                        },
+                        {
+                            "codigo": "09",
+                            "nombre": "Moncagua"
+                        },
+                        {
+                            "codigo": "12",
+                            "nombre": "Quelepa"
+                        },
+                        {
+                            "codigo": "17",
+                            "nombre": "San Miguel"
+                        },
+                        {
+                            "codigo": "20",
+                            "nombre": "Uluazapa"
+                        }
+                    ]
+                },
+                {
+                    "codigo": "23",
+                    "nombre": "San Miguel Oeste",
+                    "distritos": [
+                        {
+                            "codigo": "05",
+                            "nombre": "Chinameca"
+                        },
+                        {
+                            "codigo": "07",
+                            "nombre": "El Tránsito"
+                        },
+                        {
+                            "codigo": "08",
+                            "nombre": "Lolotique"
+                        },
+                        {
+                            "codigo": "10",
+                            "nombre": "Nueva Guadalupe"
+                        },
+                        {
+                            "codigo": "15",
+                            "nombre": "San Jorge"
+                        },
+                        {
+                            "codigo": "18",
+                            "nombre": "San Rafael Oriente"
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "codigo": "13",
+            "nombre": "Morazán",
+            "municipios": [
+                {
+                    "codigo": "27",
+                    "nombre": "Morazán Norte",
+                    "distritos": [
+                        {
+                            "codigo": "01",
+                            "nombre": "Arambala"
+                        },
+                        {
+                            "codigo": "02",
+                            "nombre": "Cacaopera"
+                        },
+                        {
+                            "codigo": "03",
+                            "nombre": "Corinto"
+                        },
+                        {
+                            "codigo": "07",
+                            "nombre": "El Rosario"
+                        },
+                        {
+                            "codigo": "10",
+                            "nombre": "Joateca"
+                        },
+                        {
+                            "codigo": "11",
+                            "nombre": "Jocoaitique"
+                        },
+                        {
+                            "codigo": "14",
+                            "nombre": "Meanguera"
+                        },
+                        {
+                            "codigo": "16",
+                            "nombre": "Perquín"
+                        },
+                        {
+                            "codigo": "18",
+                            "nombre": "San Fernando"
+                        },
+                        {
+                            "codigo": "20",
+                            "nombre": "San Isidro"
+                        },
+                        {
+                            "codigo": "24",
+                            "nombre": "Torola"
+                        }
+                    ]
+                },
+                {
+                    "codigo": "28",
+                    "nombre": "Morazán Sur",
+                    "distritos": [
+                        {
+                            "codigo": "04",
+                            "nombre": "Chilanga"
+                        },
+                        {
+                            "codigo": "05",
+                            "nombre": "Delicias de Concepción"
+                        },
+                        {
+                            "codigo": "06",
+                            "nombre": "El Divisadero"
+                        },
+                        {
+                            "codigo": "08",
+                            "nombre": "Gualococti"
+                        },
+                        {
+                            "codigo": "09",
+                            "nombre": "Guatajiagua"
+                        },
+                        {
+                            "codigo": "12",
+                            "nombre": "Jocoro"
+                        },
+                        {
+                            "codigo": "13",
+                            "nombre": "Lolotiquillo"
+                        },
+                        {
+                            "codigo": "15",
+                            "nombre": "Osicala"
+                        },
+                        {
+                            "codigo": "17",
+                            "nombre": "San Carlos"
+                        },
+                        {
+                            "codigo": "19",
+                            "nombre": "San Francisco Gotera"
+                        },
+                        {
+                            "codigo": "21",
+                            "nombre": "San Simón"
+                        },
+                        {
+                            "codigo": "22",
+                            "nombre": "Sensembra"
+                        },
+                        {
+                            "codigo": "23",
+                            "nombre": "Sociedad"
+                        },
+                        {
+                            "codigo": "25",
+                            "nombre": "Yamabal"
+                        },
+                        {
+                            "codigo": "26",
+                            "nombre": "Yoloaiquín"
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "codigo": "14",
+            "nombre": "La Unión",
+            "municipios": [
+                {
+                    "codigo": "19",
+                    "nombre": "La Unión Norte",
+                    "distritos": [
+                        {
+                            "codigo": "01",
+                            "nombre": "Anamorós"
+                        },
+                        {
+                            "codigo": "02",
+                            "nombre": "Bolívar"
+                        },
+                        {
+                            "codigo": "03",
+                            "nombre": "Concepción de Oriente"
+                        },
+                        {
+                            "codigo": "06",
+                            "nombre": "El Sauce"
+                        },
+                        {
+                            "codigo": "09",
+                            "nombre": "Lislique"
+                        },
+                        {
+                            "codigo": "11",
+                            "nombre": "Nueva Esparta"
+                        },
+                        {
+                            "codigo": "12",
+                            "nombre": "Pasaquina"
+                        },
+                        {
+                            "codigo": "13",
+                            "nombre": "Polorós"
+                        },
+                        {
+                            "codigo": "15",
+                            "nombre": "San José La Fuente"
+                        },
+                        {
+                            "codigo": "16",
+                            "nombre": "Santa Rosa de Lima"
+                        }
+                    ]
+                },
+                {
+                    "codigo": "20",
+                    "nombre": "La Unión Sur",
+                    "distritos": [
+                        {
+                            "codigo": "04",
+                            "nombre": "Conchagua"
+                        },
+                        {
+                            "codigo": "05",
+                            "nombre": "El Carmen"
+                        },
+                        {
+                            "codigo": "07",
+                            "nombre": "Intipucá"
+                        },
+                        {
+                            "codigo": "08",
+                            "nombre": "La Unión"
+                        },
+                        {
+                            "codigo": "10",
+                            "nombre": "Meanguera del Golfo"
+                        },
+                        {
+                            "codigo": "14",
+                            "nombre": "San Alejo"
+                        },
+                        {
+                            "codigo": "17",
+                            "nombre": "Yayantique"
+                        },
+                        {
+                            "codigo": "18",
+                            "nombre": "Yucuaiquín"
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "codigo": "00",
+            "nombre": "Otro (Para extranjeros)",
+            "extranjero": true,
+            "municipios": [
+                {
+                    "codigo": "00",
+                    "nombre": "Otro (Para extranjeros)",
+                    "extranjero": true,
+                    "distritos": [
+                        {
+                            "codigo": "00",
+                            "nombre": "Otro (Para extranjeros)",
+                            "extranjero": true
+                        }
+                    ]
+                }
+            ]
+        }
+    ]
+}

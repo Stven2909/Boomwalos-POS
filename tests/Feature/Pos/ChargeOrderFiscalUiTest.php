@@ -295,4 +295,437 @@ class ChargeOrderFiscalUiTest extends TestCase
             ->assertSet('correoCliente', 'ana.lopez@example.com')
             ->assertSet('identificacionNombre', 'Ana López');
     }
+
+    public function test_charge_order_modal_ccf_muestra_dropdowns_dependientes_y_rechaza_combinaciones_invalidas(): void
+    {
+        Queue::fake();
+
+        $pedido = $this->nuevoPedido();
+
+        $component = Livewire::test(ChargeOrder::class, ['pedido' => $pedido])
+            ->call('seleccionarTipoDte', '03')
+            ->call('abrirModalCcf')
+            ->assertSee('06 — San Salvador')
+            ->assertDontSee('Otro (Para extranjeros)')
+            ->set('ccf.nit', '0614-990101-101-9')
+            ->set('ccf.nrc', '987654-3')
+            ->set('ccf.nombre', 'Comercial Nueva S.A. de C.V.')
+            ->set('ccf.codActividad', '47110')
+            ->set('ccf.descActividad', 'Comercio al por menor')
+            ->set('ccf.direccion', 'Avenida Jerusalén #10')
+            ->set('ccf.departamento', '06')
+            ->assertSee('23 — San Salvador Centro')
+            ->set('ccf.municipio', '23')
+            ->assertSee('14 — San Salvador')
+            ->set('ccf.distrito', '14');
+
+        $this->assertCount(14, $component->instance()->departamentosCcf);
+        $this->assertCount(5, $component->instance()->municipiosCcf);
+        $this->assertCount(5, $component->instance()->distritosCcf);
+        $this->assertNotContains('00', array_column($component->instance()->departamentosCcf, 'codigo'));
+
+        // Municipio que no pertenece al departamento seleccionado.
+        $component
+            ->set('ccf.municipio', '14')
+            ->set('ccf.distrito', '14')
+            ->call('guardarDatosCcf')
+            ->assertSet('ccfModalOpen', true)
+            ->assertSet('ccfModalError', fn ($val) => is_string($val) && str_contains($val, 'municipio'));
+
+        // Distrito que no pertenece al municipio seleccionado.
+        $component
+            ->set('ccf.municipio', '23')
+            ->set('ccf.distrito', '01')
+            ->call('guardarDatosCcf')
+            ->assertSet('ccfModalOpen', true)
+            ->assertSet('ccfModalError', fn ($val) => is_string($val) && str_contains($val, 'distrito'));
+
+        // El caso 00/00/00 se rechaza por alcance del producto, no por el esquema.
+        $component
+            ->set('ccf.departamento', '00')
+            ->set('ccf.municipio', '00')
+            ->set('ccf.distrito', '00')
+            ->call('guardarDatosCcf')
+            ->assertSet('ccfModalOpen', true)
+            ->assertSet('ccfModalError', fn ($val) => is_string($val) && str_contains($val, 'receptores nacionales'));
+
+        $this->assertDatabaseCount('contribuyentes_frecuentes', 0);
+
+        // La combinación válida 06/23/14 sigue permitiendo guardar.
+        $component
+            ->set('ccf.departamento', '06')
+            ->set('ccf.municipio', '23')
+            ->set('ccf.distrito', '14')
+            ->call('guardarDatosCcf')
+            ->assertSet('ccfModalOpen', false)
+            ->assertSet('ccfModalError', null);
+
+        $this->assertDatabaseHas('contribuyentes_frecuentes', [
+            'establecimiento_id' => $this->establishment->getKey(),
+            'nit' => '06149901011019',
+            'departamento' => '06',
+            'municipio' => '23',
+            'distrito' => '14',
+        ]);
+    }
+
+    public function test_charge_order_modal_ccf_limpia_descendientes_al_cambiar_padre_y_permite_cabanas(): void
+    {
+        Queue::fake();
+
+        $pedido = $this->nuevoPedido();
+
+        $component = Livewire::test(ChargeOrder::class, ['pedido' => $pedido])
+            ->call('seleccionarTipoDte', '03')
+            ->call('abrirModalCcf')
+            ->set('ccf.departamento', '06')
+            ->set('ccf.municipio', '23')
+            ->set('ccf.distrito', '14')
+            ->assertSet('ccf.distrito', '14')
+            ->set('ccf.municipio', '24')
+            ->assertSet('ccf.municipio', '24')
+            ->assertSet('ccf.distrito', '')
+            ->set('ccf.distrito', '16')
+            ->assertSet('ccf.distrito', '16')
+            ->set('ccf.departamento', '09')
+            ->assertSet('ccf.departamento', '09')
+            ->assertSet('ccf.municipio', '')
+            ->assertSet('ccf.distrito', '');
+
+        $this->assertCount(2, $component->instance()->municipiosCcf);
+        $this->assertSame([], $component->instance()->distritosCcf);
+
+        // Cabañas: 10 = Este (Sensuntepeque 06) se guarda correctamente.
+        $component
+            ->set('ccf.nit', '0614-990101-101-9')
+            ->set('ccf.nrc', '987654-3')
+            ->set('ccf.nombre', 'Comercial Cabañas S.A. de C.V.')
+            ->set('ccf.codActividad', '47110')
+            ->set('ccf.descActividad', 'Comercio al por menor')
+            ->set('ccf.direccion', 'Barrio El Centro')
+            ->set('ccf.municipio', '10')
+            ->assertSee('06 — Sensuntepeque')
+            ->set('ccf.distrito', '06')
+            ->call('guardarDatosCcf')
+            ->assertSet('ccfModalOpen', false)
+            ->assertSet('ccfModalError', null);
+
+        $this->assertDatabaseHas('contribuyentes_frecuentes', [
+            'establecimiento_id' => $this->establishment->getKey(),
+            'nit' => '06149901011019',
+            'departamento' => '09',
+            'municipio' => '10',
+            'distrito' => '06',
+        ]);
+    }
+
+    public function test_charge_order_ccf_03_sanea_contribuyente_frecuente_legado_y_no_transmite_combinaciones_invalidas(): void
+    {
+        Queue::fake();
+
+        $legadoMunicipio = ContribuyenteFrecuente::create([
+            'establecimiento_id' => $this->establishment->getKey(),
+            'nit' => '0614-120318-111-0',
+            'nrc' => '123456-7',
+            'nombre' => 'Empresa Legado Municipio S.A. de C.V.',
+            'cod_actividad' => '62010',
+            'desc_actividad' => 'Desarrollo de software',
+            'departamento' => '06',
+            'municipio' => '14',
+            'distrito' => '14',
+            'complemento' => 'Colonia Escalón, San Salvador',
+            'correo' => null,
+        ]);
+
+        $pedido = $this->nuevoPedido();
+
+        Livewire::test(ChargeOrder::class, ['pedido' => $pedido])
+            ->call('seleccionarTipoDte', '03')
+            ->call('seleccionarContribuyente', $legadoMunicipio->getKey())
+            ->assertSet('ccf.nit', '06141203181110')
+            ->assertSet('ccf.nrc', '1234567')
+            ->assertSet('ccf.nombre', 'Empresa Legado Municipio S.A. de C.V.')
+            ->assertSet('ccf.departamento', '06')
+            ->assertSet('ccf.municipio', '')
+            ->assertSet('ccf.distrito', '')
+            ->assertSet('ccfModalAviso', fn ($val) => is_string($val) && str_contains($val, 'municipio'))
+            ->set('montoRecibido', '5.00')
+            ->call('charge')
+            ->assertSet('feedback', fn ($val) => is_string($val) && str_contains($val, 'geográficos'));
+
+        $this->assertDatabaseCount('pagos', 0);
+        $this->assertDatabaseCount('ventas_fiscales_pos', 0);
+
+        $legadoDistrito = ContribuyenteFrecuente::create([
+            'establecimiento_id' => $this->establishment->getKey(),
+            'nit' => '0614-120318-111-1',
+            'nrc' => '123456-8',
+            'nombre' => 'Empresa Legado Distrito S.A. de C.V.',
+            'cod_actividad' => '62010',
+            'desc_actividad' => 'Desarrollo de software',
+            'departamento' => '06',
+            'municipio' => '23',
+            'distrito' => '01',
+            'complemento' => 'Centro de San Salvador',
+            'correo' => null,
+        ]);
+
+        Livewire::test(ChargeOrder::class, ['pedido' => $this->nuevoPedido()])
+            ->call('seleccionarTipoDte', '03')
+            ->call('seleccionarContribuyente', $legadoDistrito->getKey())
+            ->assertSet('ccf.departamento', '06')
+            ->assertSet('ccf.municipio', '23')
+            ->assertSet('ccf.distrito', '')
+            ->assertSet('ccfModalAviso', fn ($val) => is_string($val) && str_contains($val, 'distrito'));
+
+        $legadoDepartamento = ContribuyenteFrecuente::create([
+            'establecimiento_id' => $this->establishment->getKey(),
+            'nit' => '0614-120318-111-2',
+            'nrc' => '123456-9',
+            'nombre' => 'Empresa Legado Departamento S.A. de C.V.',
+            'cod_actividad' => '62010',
+            'desc_actividad' => 'Desarrollo de software',
+            'departamento' => '99',
+            'municipio' => '23',
+            'distrito' => '14',
+            'complemento' => 'Dirección antigua',
+            'correo' => null,
+        ]);
+
+        Livewire::test(ChargeOrder::class, ['pedido' => $this->nuevoPedido()])
+            ->call('seleccionarTipoDte', '03')
+            ->call('seleccionarContribuyente', $legadoDepartamento->getKey())
+            ->assertSet('ccf.departamento', '')
+            ->assertSet('ccf.municipio', '')
+            ->assertSet('ccf.distrito', '')
+            ->assertSet('ccfModalAviso', fn ($val) => is_string($val) && str_contains($val, 'departamento'));
+    }
+
+    public function test_guardar_ccf_corrige_en_bd_el_contribuyente_frecuente_legado_y_evita_aviso_repetido(): void
+    {
+        Queue::fake();
+
+        $legado = ContribuyenteFrecuente::create([
+            'establecimiento_id' => $this->establishment->getKey(),
+            'nit' => '0614-120318-222-0',
+            'nrc' => '123457-0',
+            'nombre' => 'Empresa Legado Persistente S.A. de C.V.',
+            'cod_actividad' => '62010',
+            'desc_actividad' => 'Desarrollo de software',
+            'departamento' => '06',
+            'municipio' => '14',
+            'distrito' => '14',
+            'complemento' => 'Colonia Escalón, San Salvador',
+            'correo' => null,
+        ]);
+
+        Livewire::test(ChargeOrder::class, ['pedido' => $this->nuevoPedido()])
+            ->call('seleccionarTipoDte', '03')
+            ->call('seleccionarContribuyente', $legado->getKey())
+            ->assertSet('ccf.departamento', '06')
+            ->assertSet('ccf.municipio', '')
+            ->assertSet('ccf.distrito', '')
+            ->assertSet('ccfModalAviso', fn ($val) => is_string($val) && str_contains($val, 'municipio'))
+            ->set('ccf.municipio', '23')
+            ->set('ccf.distrito', '14')
+            ->call('guardarDatosCcf')
+            ->assertSet('ccfModalOpen', false)
+            ->assertSet('ccfModalError', null)
+            ->assertSet('ccfModalAviso', null);
+
+        $legado->refresh();
+
+        $this->assertSame('06', $legado->departamento);
+        $this->assertSame('23', $legado->municipio);
+        $this->assertSame('14', $legado->distrito);
+
+        // Al volver a seleccionarlo ya no reaparece el aviso de códigos legados.
+        Livewire::test(ChargeOrder::class, ['pedido' => $this->nuevoPedido()])
+            ->call('seleccionarTipoDte', '03')
+            ->call('seleccionarContribuyente', $legado->getKey())
+            ->assertSet('ccf.municipio', '23')
+            ->assertSet('ccf.distrito', '14')
+            ->assertSet('ccfModalAviso', null);
+    }
+
+    public function test_guardar_ccf_sin_guardar_frecuente_conserva_el_registro_legado(): void
+    {
+        Queue::fake();
+
+        $legado = ContribuyenteFrecuente::create([
+            'establecimiento_id' => $this->establishment->getKey(),
+            'nit' => '0614-120318-223-0',
+            'nrc' => '123458-0',
+            'nombre' => 'Empresa Legado Sin Guardar S.A. de C.V.',
+            'cod_actividad' => '62010',
+            'desc_actividad' => 'Desarrollo de software',
+            'departamento' => '06',
+            'municipio' => '14',
+            'distrito' => '14',
+            'complemento' => 'Colonia Escalón, San Salvador',
+            'correo' => null,
+        ]);
+
+        Livewire::test(ChargeOrder::class, ['pedido' => $this->nuevoPedido()])
+            ->call('seleccionarTipoDte', '03')
+            ->call('seleccionarContribuyente', $legado->getKey())
+            ->set('ccf.municipio', '23')
+            ->set('ccf.distrito', '14')
+            ->set('guardarContribuyenteFrecuente', false)
+            ->call('guardarDatosCcf')
+            ->assertSet('ccfModalOpen', false)
+            ->assertSet('ccfModalError', null);
+
+        $legado->refresh();
+
+        $this->assertSame('06', $legado->departamento);
+        $this->assertSame('14', $legado->municipio);
+        $this->assertSame('14', $legado->distrito);
+
+        Livewire::test(ChargeOrder::class, ['pedido' => $this->nuevoPedido()])
+            ->call('seleccionarTipoDte', '03')
+            ->call('seleccionarContribuyente', $legado->getKey())
+            ->assertSet('ccf.municipio', '')
+            ->assertSet('ccfModalAviso', fn ($val) => is_string($val) && str_contains($val, 'municipio'));
+    }
+
+    public function test_guardar_ccf_rechaza_cambiar_el_nit_a_uno_ya_registrado_aunque_el_existente_sea_legado_con_formato(): void
+    {
+        Queue::fake();
+
+        $otro = ContribuyenteFrecuente::create([
+            'establecimiento_id' => $this->establishment->getKey(),
+            'nit' => '0614-120318-333-0',
+            'nrc' => '123459-0',
+            'nombre' => 'Empresa Existente S.A. de C.V.',
+            'cod_actividad' => '62010',
+            'desc_actividad' => 'Desarrollo de software',
+            'departamento' => '06',
+            'municipio' => '23',
+            'distrito' => '14',
+            'complemento' => 'Centro de San Salvador',
+            'correo' => null,
+        ]);
+
+        $legado = ContribuyenteFrecuente::create([
+            'establecimiento_id' => $this->establishment->getKey(),
+            'nit' => '0614-120318-222-0',
+            'nrc' => '123457-0',
+            'nombre' => 'Empresa Legado Duplicado S.A. de C.V.',
+            'cod_actividad' => '62010',
+            'desc_actividad' => 'Desarrollo de software',
+            'departamento' => '06',
+            'municipio' => '14',
+            'distrito' => '14',
+            'complemento' => 'Colonia Escalón, San Salvador',
+            'correo' => null,
+        ]);
+
+        $componente = Livewire::test(ChargeOrder::class, ['pedido' => $this->nuevoPedido()])
+            ->call('seleccionarTipoDte', '03')
+            ->call('seleccionarContribuyente', $legado->getKey())
+            ->call('abrirModalCcf')
+            ->set('ccf.nit', '0614-120318-333-0')
+            ->set('ccf.municipio', '23')
+            ->set('ccf.distrito', '14')
+            ->call('guardarDatosCcf')
+            ->assertSet('ccfModalOpen', true)
+            ->assertSet('ccfModalError', fn ($val) => is_string($val) && str_contains($val, 'Ya existe otro contribuyente frecuente'));
+
+        $this->assertDatabaseHas('contribuyentes_frecuentes', [
+            'id' => $legado->getKey(),
+            'nit' => '0614-120318-222-0',
+            'municipio' => '14',
+            'distrito' => '14',
+        ]);
+        $this->assertDatabaseHas('contribuyentes_frecuentes', [
+            'id' => $otro->getKey(),
+            'nit' => '0614-120318-333-0',
+            'municipio' => '23',
+            'distrito' => '14',
+        ]);
+
+        $componente
+            ->set('ccf.nit', '0614-120318-444-0')
+            ->call('guardarDatosCcf')
+            ->assertSet('ccfModalOpen', false)
+            ->assertSet('ccfModalError', null);
+
+        $legado->refresh();
+
+        $this->assertSame('06141203184440', $legado->nit);
+        $this->assertSame('06', $legado->departamento);
+        $this->assertSame('23', $legado->municipio);
+        $this->assertSame('14', $legado->distrito);
+    }
+
+    public function test_guardar_ccf_rechaza_cambiar_el_nit_a_uno_que_choca_con_la_restriccion_unica(): void
+    {
+        Queue::fake();
+
+        $otro = ContribuyenteFrecuente::create([
+            'establecimiento_id' => $this->establishment->getKey(),
+            'nit' => '06141203183330',
+            'nrc' => '123459-0',
+            'nombre' => 'Empresa Existente S.A. de C.V.',
+            'cod_actividad' => '62010',
+            'desc_actividad' => 'Desarrollo de software',
+            'departamento' => '06',
+            'municipio' => '23',
+            'distrito' => '14',
+            'complemento' => 'Centro de San Salvador',
+            'correo' => null,
+        ]);
+
+        $legado = ContribuyenteFrecuente::create([
+            'establecimiento_id' => $this->establishment->getKey(),
+            'nit' => '06141203182220',
+            'nrc' => '123457-0',
+            'nombre' => 'Empresa Legado Duplicado S.A. de C.V.',
+            'cod_actividad' => '62010',
+            'desc_actividad' => 'Desarrollo de software',
+            'departamento' => '06',
+            'municipio' => '14',
+            'distrito' => '14',
+            'complemento' => 'Colonia Escalón, San Salvador',
+            'correo' => null,
+        ]);
+
+        $componente = Livewire::test(ChargeOrder::class, ['pedido' => $this->nuevoPedido()])
+            ->call('seleccionarTipoDte', '03')
+            ->call('seleccionarContribuyente', $legado->getKey())
+            ->call('abrirModalCcf')
+            ->set('ccf.nit', '0614-120318-333-0')
+            ->set('ccf.municipio', '23')
+            ->set('ccf.distrito', '14')
+            ->call('guardarDatosCcf')
+            ->assertSet('ccfModalOpen', true)
+            ->assertSet('ccfModalError', fn ($val) => is_string($val) && str_contains($val, 'Ya existe otro contribuyente frecuente'));
+
+        $this->assertDatabaseHas('contribuyentes_frecuentes', [
+            'id' => $legado->getKey(),
+            'nit' => '06141203182220',
+            'municipio' => '14',
+            'distrito' => '14',
+        ]);
+        $this->assertDatabaseHas('contribuyentes_frecuentes', [
+            'id' => $otro->getKey(),
+            'nit' => '06141203183330',
+            'municipio' => '23',
+            'distrito' => '14',
+        ]);
+
+        $componente
+            ->set('ccf.nit', '0614-120318-444-0')
+            ->call('guardarDatosCcf')
+            ->assertSet('ccfModalOpen', false)
+            ->assertSet('ccfModalError', null);
+
+        $legado->refresh();
+
+        $this->assertSame('06141203184440', $legado->nit);
+        $this->assertSame('06', $legado->departamento);
+        $this->assertSame('23', $legado->municipio);
+        $this->assertSame('14', $legado->distrito);
+    }
 }

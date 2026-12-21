@@ -1,0 +1,571 @@
+{
+    "version": 1,
+    "catalogo_sha256": "e86d7edc503d876564cd2bf9b251fb100f838199330c0c513048f4075669b2c6",
+    "auxiliar_sha256": "7b02ea3c2613898d8233affedd6cc8b9c9fb487870edd0050079b1e682643fc8",
+    "municipios_por_departamento": {
+        "01": 3,
+        "02": 4,
+        "03": 4,
+        "04": 3,
+        "05": 6,
+        "06": 5,
+        "07": 2,
+        "08": 3,
+        "09": 2,
+        "10": 2,
+        "11": 3,
+        "12": 3,
+        "13": 2,
+        "14": 2
+    },
+    "distritos_por_departamento": {
+        "01": 12,
+        "02": 13,
+        "03": 16,
+        "04": 33,
+        "05": 22,
+        "06": 19,
+        "07": 16,
+        "08": 22,
+        "09": 9,
+        "10": 13,
+        "11": 23,
+        "12": 20,
+        "13": 26,
+        "14": 18
+    },
+    "alias": [
+        {
+            "departamento": "02",
+            "codigo": 11,
+            "xlsx": "STA ROSA GUACHI",
+            "completo": "Santa Rosa Guachipilín"
+        },
+        {
+            "departamento": "02",
+            "codigo": 12,
+            "xlsx": "STGO D LA FRONT",
+            "completo": "Santiago de la Frontera"
+        },
+        {
+            "departamento": "03",
+            "codigo": "05",
+            "xlsx": "STA I ISHUATAN",
+            "completo": "Santa Isabel Ishuatán"
+        },
+        {
+            "departamento": "03",
+            "codigo": 13,
+            "xlsx": "STA C MASAHUAT",
+            "completo": "Santa Catarina Masahuat"
+        },
+        {
+            "departamento": "03",
+            "codigo": 14,
+            "xlsx": "SANTO DOMINGO GUZMÁN",
+            "completo": "Santo Domingo de Guzmán"
+        },
+        {
+            "departamento": "04",
+            "codigo": "08",
+            "xlsx": "DULCE NOM MARÍA",
+            "completo": "Dulce Nombre de María"
+        },
+        {
+            "departamento": "04",
+            "codigo": 16,
+            "xlsx": "NVA CONCEPCIÓN",
+            "completo": "Nueva Concepción"
+        },
+        {
+            "departamento": "04",
+            "codigo": 20,
+            "xlsx": "SAN ANT LA CRUZ",
+            "completo": "San Antonio de la Cruz"
+        },
+        {
+            "departamento": "04",
+            "codigo": 21,
+            "xlsx": "SAN ANT RANCHOS",
+            "completo": "San Antonio Los Ranchos"
+        },
+        {
+            "departamento": "04",
+            "codigo": 26,
+            "xlsx": "SAN I LABRADOR",
+            "completo": "San Isidro Labrador"
+        },
+        {
+            "departamento": "04",
+            "codigo": 27,
+            "xlsx": "SAN J CANCASQUE",
+            "completo": "San José Cancasque"
+        },
+        {
+            "departamento": "04",
+            "codigo": 28,
+            "xlsx": "SAN JOSE FLORES",
+            "completo": "San José Las Flores"
+        },
+        {
+            "departamento": "04",
+            "codigo": 29,
+            "xlsx": "SAN LUIS CARMEN",
+            "completo": "San Luis del Carmen"
+        },
+        {
+            "departamento": "04",
+            "codigo": 30,
+            "xlsx": "SN MIG MERCEDES",
+            "completo": "San Miguel de Mercedes"
+        },
+        {
+            "departamento": "05",
+            "codigo": "01",
+            "xlsx": "ANTGO CUSCATLÁN",
+            "completo": "Antiguo Cuscatlán"
+        },
+        {
+            "departamento": "05",
+            "codigo": 14,
+            "xlsx": "SN J VILLANUEVA",
+            "completo": "San José Villanueva"
+        },
+        {
+            "departamento": "05",
+            "codigo": 17,
+            "xlsx": "SAN P TACACHICO",
+            "completo": "San Pablo Tacachico"
+        },
+        {
+            "departamento": "06",
+            "codigo": 15,
+            "xlsx": "STG TEXACUANGOS",
+            "completo": "Santiago Texacuangos"
+        },
+        {
+            "departamento": "07",
+            "codigo": "06",
+            "xlsx": "ORAT CONCEPCIÓN",
+            "completo": "Oratorio de Concepción"
+        },
+        {
+            "departamento": "07",
+            "codigo": "07",
+            "xlsx": "SAN B PERULAPIA",
+            "completo": "San Bartolomé Perulapía"
+        },
+        {
+            "departamento": "07",
+            "codigo": "09",
+            "xlsx": "SAN J GUAYABAL",
+            "completo": "San José Guayabal"
+        },
+        {
+            "departamento": "07",
+            "codigo": 10,
+            "xlsx": "SAN P PERULAPÁN",
+            "completo": "San Pedro Perulapán"
+        },
+        {
+            "departamento": "07",
+            "codigo": 11,
+            "xlsx": "SAN RAF CEDROS",
+            "completo": "San Rafael Cedros"
+        },
+        {
+            "departamento": "07",
+            "codigo": 13,
+            "xlsx": "STA C ANALQUITO",
+            "completo": "Santa Cruz Analquito"
+        },
+        {
+            "departamento": "07",
+            "codigo": 14,
+            "xlsx": "STA C MICHAPA",
+            "completo": "Santa Cruz Michapa"
+        },
+        {
+            "departamento": "08",
+            "codigo": "04",
+            "xlsx": "MERCED LA CEIBA",
+            "completo": "Mercedes La Ceiba"
+        },
+        {
+            "departamento": "08",
+            "codigo": "06",
+            "xlsx": "PARAÍSO OSORIO",
+            "completo": "Paraíso de Osorio"
+        },
+        {
+            "departamento": "08",
+            "codigo": "07",
+            "xlsx": "SN ANT MASAHUAT",
+            "completo": "San Antonio Masahuat"
+        },
+        {
+            "departamento": "08",
+            "codigo": "09",
+            "xlsx": "SN FCO CHINAMEC",
+            "completo": "San Francisco Chinameca"
+        },
+        {
+            "departamento": "08",
+            "codigo": 10,
+            "xlsx": "SAN J NONUALCO",
+            "completo": "San Juan Nonualco"
+        },
+        {
+            "departamento": "08",
+            "codigo": 17,
+            "xlsx": "SAN R OBRAJUELO",
+            "completo": "San Rafael Obrajuelo"
+        },
+        {
+            "departamento": "08",
+            "codigo": 18,
+            "xlsx": "STA MA OSTUMA",
+            "completo": "Santa María Ostuma"
+        },
+        {
+            "departamento": "08",
+            "codigo": 19,
+            "xlsx": "STGO NONUALCO",
+            "completo": "Santiago Nonualco"
+        },
+        {
+            "departamento": "08",
+            "codigo": 22,
+            "xlsx": "SN LUIS LA HERR",
+            "completo": "San Luis La Herradura"
+        },
+        {
+            "departamento": "10",
+            "codigo": "03",
+            "xlsx": "SAN CAY ISTEPEQ",
+            "completo": "San Cayetano Istepeque"
+        },
+        {
+            "departamento": "10",
+            "codigo": "06",
+            "xlsx": "SN EST CATARINA",
+            "completo": "San Esteban Catarina"
+        },
+        {
+            "departamento": "11",
+            "codigo": "04",
+            "xlsx": "CONCEP BATRES",
+            "completo": "Concepción Batres"
+        },
+        {
+            "departamento": "11",
+            "codigo": 14,
+            "xlsx": "PTO EL TRIUNFO",
+            "completo": "Puerto El Triunfo"
+        },
+        {
+            "departamento": "11",
+            "codigo": 16,
+            "xlsx": "SN BUENAVENTURA",
+            "completo": "San Buenaventura"
+        },
+        {
+            "departamento": "11",
+            "codigo": 19,
+            "xlsx": "SAN FCO JAVIER",
+            "completo": "San Francisco Javier"
+        },
+        {
+            "departamento": "11",
+            "codigo": 21,
+            "xlsx": "STGO DE MARÍA",
+            "completo": "Santiago de María"
+        },
+        {
+            "departamento": "12",
+            "codigo": 11,
+            "xlsx": "NVO EDÉN S JUAN",
+            "completo": "Nuevo Edén de San Juan"
+        },
+        {
+            "departamento": "12",
+            "codigo": 13,
+            "xlsx": "SAN ANT D MOSCO",
+            "completo": "San Antonio del Mosco"
+        },
+        {
+            "departamento": "12",
+            "codigo": 16,
+            "xlsx": "SAN LUIS REINA",
+            "completo": "San Luis de la Reina"
+        },
+        {
+            "departamento": "12",
+            "codigo": 18,
+            "xlsx": "SAN RAF ORIENTE",
+            "completo": "San Rafael Oriente"
+        },
+        {
+            "departamento": "13",
+            "codigo": "05",
+            "xlsx": "DELIC DE CONCEP",
+            "completo": "Delicias de Concepción"
+        },
+        {
+            "departamento": "13",
+            "codigo": 19,
+            "xlsx": "SAN FCO GOTERA",
+            "completo": "San Francisco Gotera"
+        },
+        {
+            "departamento": "14",
+            "codigo": "03",
+            "xlsx": "CONCEP DE OTE",
+            "completo": "Concepción de Oriente"
+        },
+        {
+            "departamento": "14",
+            "codigo": 10,
+            "xlsx": "MEANG DEL GOLFO",
+            "completo": "Meanguera del Golfo"
+        },
+        {
+            "departamento": "14",
+            "codigo": 15,
+            "xlsx": "SAN JOSE",
+            "completo": "San José La Fuente"
+        },
+        {
+            "departamento": "14",
+            "codigo": 16,
+            "xlsx": "SANTA ROSA LIMA",
+            "completo": "Santa Rosa de Lima"
+        }
+    ],
+    "manual_pdf_sha256": "45736a7563843ea3481cbc683e987cf0d549f720aaff1a71912d97b96f2cd729",
+    "manual_anexo_sha256": "ed5f01e661b1c55f6b298fe9d24914833c530a0792e4ec60449d259b347d5c5f",
+    "alias_manual": [
+        {
+            "departamento": "02",
+            "codigo": "11",
+            "manual": "STA ROSA GUACHIPILIN",
+            "catalogo": "Santa Rosa Guachipilín"
+        },
+        {
+            "departamento": "02",
+            "codigo": "12",
+            "manual": "STGO DE LA FRONTERA",
+            "catalogo": "Santiago de la Frontera"
+        },
+        {
+            "departamento": "03",
+            "codigo": "13",
+            "manual": "STA CATARINA MASAHUAT",
+            "catalogo": "Santa Catarina Masahuat"
+        },
+        {
+            "departamento": "03",
+            "codigo": "14",
+            "manual": "SANTO DOMINGO GUZMAN",
+            "catalogo": "Santo Domingo de Guzmán"
+        },
+        {
+            "departamento": "03",
+            "codigo": "05",
+            "manual": "STA ISABEL ISHUATAN",
+            "catalogo": "Santa Isabel Ishuatán"
+        },
+        {
+            "departamento": "04",
+            "codigo": "16",
+            "manual": "NVA CONCEPCION",
+            "catalogo": "Nueva Concepción"
+        },
+        {
+            "departamento": "05",
+            "codigo": "17",
+            "manual": "SAN P TACACHICO",
+            "catalogo": "San Pablo Tacachico"
+        },
+        {
+            "departamento": "05",
+            "codigo": "01",
+            "manual": "ANTGO CUSCATLAN",
+            "catalogo": "Antiguo Cuscatlán"
+        },
+        {
+            "departamento": "06",
+            "codigo": "14",
+            "manual": "SAN SALVADOR Y CAPITAL DE LA REPUBLICA",
+            "catalogo": "San Salvador"
+        },
+        {
+            "departamento": "06",
+            "codigo": "15",
+            "manual": "STG TEXACUANGOS",
+            "catalogo": "Santiago Texacuangos"
+        },
+        {
+            "departamento": "07",
+            "codigo": "11",
+            "manual": "SAN RAF CEDROS",
+            "catalogo": "San Rafael Cedros"
+        },
+        {
+            "departamento": "07",
+            "codigo": "13",
+            "manual": "STA CRUZ ANALQUITO",
+            "catalogo": "Santa Cruz Analquito"
+        },
+        {
+            "departamento": "07",
+            "codigo": "14",
+            "manual": "STA CRUZ MICHAPA",
+            "catalogo": "Santa Cruz Michapa"
+        },
+        {
+            "departamento": "08",
+            "codigo": "09",
+            "manual": "SN FCO CHINAMEC",
+            "catalogo": "San Francisco Chinameca"
+        },
+        {
+            "departamento": "08",
+            "codigo": "04",
+            "manual": "MERCED LA CEIBA",
+            "catalogo": "Mercedes La Ceiba"
+        },
+        {
+            "departamento": "08",
+            "codigo": "06",
+            "manual": "PARAISO OSORIO",
+            "catalogo": "Paraíso de Osorio"
+        },
+        {
+            "departamento": "08",
+            "codigo": "07",
+            "manual": "SN ANT MASAHUAT",
+            "catalogo": "San Antonio Masahuat"
+        },
+        {
+            "departamento": "08",
+            "codigo": "18",
+            "manual": "STA MARIA OSTUMA",
+            "catalogo": "Santa María Ostuma"
+        },
+        {
+            "departamento": "08",
+            "codigo": "19",
+            "manual": "STGO NONUALCO",
+            "catalogo": "Santiago Nonualco"
+        },
+        {
+            "departamento": "08",
+            "codigo": "22",
+            "manual": "SN LUIS LA HERRADURA",
+            "catalogo": "San Luis La Herradura"
+        },
+        {
+            "departamento": "10",
+            "codigo": "06",
+            "manual": "SN EST CATARINA",
+            "catalogo": "San Esteban Catarina"
+        },
+        {
+            "departamento": "10",
+            "codigo": "03",
+            "manual": "SAN CAY ISTEPEQUE",
+            "catalogo": "San Cayetano Istepeque"
+        },
+        {
+            "departamento": "11",
+            "codigo": "16",
+            "manual": "SN BUENAVENTURA",
+            "catalogo": "San Buenaventura"
+        },
+        {
+            "departamento": "11",
+            "codigo": "21",
+            "manual": "STGO DE MARIA",
+            "catalogo": "Santiago de María"
+        },
+        {
+            "departamento": "11",
+            "codigo": "04",
+            "manual": "CONCEP BATRES",
+            "catalogo": "Concepción Batres"
+        },
+        {
+            "departamento": "11",
+            "codigo": "14",
+            "manual": "PTO EL TRIUNFO",
+            "catalogo": "Puerto El Triunfo"
+        },
+        {
+            "departamento": "11",
+            "codigo": "19",
+            "manual": "SAN FCO JAVIER",
+            "catalogo": "San Francisco Javier"
+        },
+        {
+            "departamento": "12",
+            "codigo": "11",
+            "manual": "NVO EDEN DE SAN JUAN",
+            "catalogo": "Nuevo Edén de San Juan"
+        },
+        {
+            "departamento": "12",
+            "codigo": "13",
+            "manual": "SAN ANT DEL MOSCO",
+            "catalogo": "San Antonio del Mosco"
+        },
+        {
+            "departamento": "12",
+            "codigo": "16",
+            "manual": "SAN LUIS REINA",
+            "catalogo": "San Luis de la Reina"
+        },
+        {
+            "departamento": "12",
+            "codigo": "18",
+            "manual": "SAN RAF ORIENTE",
+            "catalogo": "San Rafael Oriente"
+        },
+        {
+            "departamento": "13",
+            "codigo": "05",
+            "manual": "DELIC DE CONCEP",
+            "catalogo": "Delicias de Concepción"
+        },
+        {
+            "departamento": "13",
+            "codigo": "19",
+            "manual": "SAN FCO GOTERA",
+            "catalogo": "San Francisco Gotera"
+        },
+        {
+            "departamento": "14",
+            "codigo": "03",
+            "manual": "CONCEP DE OTE",
+            "catalogo": "Concepción de Oriente"
+        },
+        {
+            "departamento": "14",
+            "codigo": "15",
+            "manual": "SAN JOSE",
+            "catalogo": "San José La Fuente"
+        },
+        {
+            "departamento": "14",
+            "codigo": "16",
+            "manual": "SANTA ROSA LIMA",
+            "catalogo": "Santa Rosa de Lima"
+        },
+        {
+            "departamento": "14",
+            "codigo": "10",
+            "manual": "MEANG DEL GOLFO",
+            "catalogo": "Meanguera del Golfo"
+        }
+    ]
+}

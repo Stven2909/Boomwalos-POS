@@ -16,6 +16,7 @@ use App\Services\CobroService;
 use App\Services\ConfiguracionService;
 use App\Services\Orders\OrderLinePresenter;
 use App\Services\PedidoService;
+use App\Support\CatalogoGeoMh;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Validation\ValidationException;
 
@@ -51,6 +52,8 @@ class ChargeOrder extends PosPage
     public bool $guardarContribuyenteFrecuente = true;
 
     public ?string $ccfModalError = null;
+
+    public ?string $ccfModalAviso = null;
 
     public string $identificacionNombre = '';
 
@@ -178,6 +181,8 @@ class ChargeOrder extends PosPage
 
         $this->selectedContribuyenteId = $contribuyente->getKey();
         $this->ccf = $contribuyente->toReceptorArray();
+        $this->ccfModalError = null;
+        $this->ccfModalAviso = $this->depurarCcfSeleccionado();
         if (filled($contribuyente->correo)) {
             $this->correoCliente = (string) $contribuyente->correo;
         }
@@ -189,6 +194,7 @@ class ChargeOrder extends PosPage
     {
         $this->selectedContribuyenteId = null;
         $this->ccf = $this->emptyCcf();
+        $this->ccfModalAviso = null;
         $this->feedback = null;
     }
 
@@ -201,6 +207,10 @@ class ChargeOrder extends PosPage
         if (trim((string) ($this->ccf['correo'] ?? '')) === '' && trim($this->correoCliente) !== '') {
             $this->ccf['correo'] = trim($this->correoCliente);
         }
+        $aviso = $this->depurarCcfSeleccionado();
+        if ($aviso !== null) {
+            $this->ccfModalAviso = $aviso;
+        }
         $this->ccfModalOpen = true;
     }
 
@@ -208,6 +218,25 @@ class ChargeOrder extends PosPage
     {
         $this->ccfModalOpen = false;
         $this->ccfModalError = null;
+        $this->ccfModalAviso = null;
+    }
+
+    public function updated(string $name, mixed $value = null): void
+    {
+        if ($name === 'ccf.departamento') {
+            $this->ccf['municipio'] = '';
+            $this->ccf['distrito'] = '';
+            $this->ccfModalError = null;
+            $this->ccfModalAviso = null;
+
+            return;
+        }
+
+        if ($name === 'ccf.municipio') {
+            $this->ccf['distrito'] = '';
+            $this->ccfModalError = null;
+            $this->ccfModalAviso = null;
+        }
     }
 
     public function getCanApplyDiscountDirectlyProperty(): bool
@@ -410,12 +439,23 @@ class ChargeOrder extends PosPage
             return;
         }
 
-        foreach (['departamento' => $departamento, 'municipio' => $municipio, 'distrito' => $distrito] as $label => $code) {
-            if (preg_match('/^\d{2}$/', $code) !== 1) {
-                $this->ccfModalError = "El código de {$label} debe ser numérico de 2 dígitos según catálogo MH.";
+        if (in_array('00', [$departamento, $municipio, $distrito], true)) {
+            $this->ccfModalError = 'El CCF del POS atiende únicamente receptores nacionales; el código 00 (extranjeros) no está disponible.';
 
-                return;
-            }
+            return;
+        }
+
+        $depurado = CatalogoGeoMh::depurar($departamento, $municipio, $distrito);
+
+        if ($depurado['primer_nivel_invalido'] !== null) {
+            $this->ccfModalError = match ($depurado['primer_nivel_invalido']) {
+                'departamento' => 'El departamento seleccionado no existe en el catálogo MH vigente (CAT-012).',
+                'municipio' => 'El municipio seleccionado no pertenece al departamento indicado según el catálogo MH vigente (CAT-013).',
+                'distrito' => 'El distrito seleccionado no pertenece al municipio indicado según el catálogo MH vigente (CAT-008).',
+                default => 'La combinación geográfica no es válida según el catálogo MH vigente.',
+            };
+
+            return;
         }
 
         if ($correo !== '') {
@@ -443,25 +483,51 @@ class ChargeOrder extends PosPage
         ];
 
         if ($this->guardarContribuyenteFrecuente) {
-            $contribuyente = ContribuyenteFrecuente::query()->updateOrCreate(
-                [
-                    'establecimiento_id' => $this->establishment()->getKey(),
-                    'nit' => $nit,
-                ],
-                [
-                    'nrc' => $nrc,
-                    'nombre' => $nombre,
-                    'nombre_comercial' => $nombreComercial !== '' ? $nombreComercial : $nombre,
-                    'cod_actividad' => $codActividad,
-                    'desc_actividad' => $descActividad,
-                    'departamento' => $departamento,
-                    'municipio' => $municipio,
-                    'distrito' => $distrito,
-                    'complemento' => $direccion,
-                    'telefono' => $telefono !== '' ? $telefono : null,
-                    'correo' => $correo !== '' ? $correo : null,
-                ],
-            );
+            $atributos = [
+                'nrc' => $nrc,
+                'nombre' => $nombre,
+                'nombre_comercial' => $nombreComercial !== '' ? $nombreComercial : $nombre,
+                'cod_actividad' => $codActividad,
+                'desc_actividad' => $descActividad,
+                'departamento' => $departamento,
+                'municipio' => $municipio,
+                'distrito' => $distrito,
+                'complemento' => $direccion,
+                'telefono' => $telefono !== '' ? $telefono : null,
+                'correo' => $correo !== '' ? $correo : null,
+            ];
+
+            $contribuyente = null;
+
+            if ($this->selectedContribuyenteId !== null) {
+                $contribuyente = ContribuyenteFrecuente::query()
+                    ->where('establecimiento_id', $this->establishment()->getKey())
+                    ->find($this->selectedContribuyenteId);
+            }
+
+            if ($contribuyente !== null) {
+                $nitDuplicado = ContribuyenteFrecuente::query()
+                    ->where('establecimiento_id', $this->establishment()->getKey())
+                    ->where('id', '!=', $contribuyente->getKey())
+                    ->pluck('nit')
+                    ->contains(fn (mixed $existente): bool => preg_replace('/\D/', '', (string) $existente) === $nit);
+
+                if ($nitDuplicado) {
+                    $this->ccfModalError = 'Ya existe otro contribuyente frecuente con ese NIT en este establecimiento. Revisa el NIT o selecciona el contribuyente existente.';
+
+                    return;
+                }
+
+                $contribuyente->fill(['nit' => $nit] + $atributos)->save();
+            } else {
+                $contribuyente = ContribuyenteFrecuente::query()->updateOrCreate(
+                    [
+                        'establecimiento_id' => $this->establishment()->getKey(),
+                        'nit' => $nit,
+                    ],
+                    $atributos,
+                );
+            }
 
             $this->selectedContribuyenteId = $contribuyente->getKey();
             $this->ccf = $contribuyente->toReceptorArray();
@@ -472,6 +538,7 @@ class ChargeOrder extends PosPage
         }
 
         $this->ccfModalError = null;
+        $this->ccfModalAviso = null;
         $this->ccfModalOpen = false;
         $this->feedback = null;
     }
@@ -547,6 +614,23 @@ class ChargeOrder extends PosPage
             ];
 
             if ($this->tipoDte === '03') {
+                $departamentoCcf = trim((string) ($this->ccf['departamento'] ?? ''));
+                $municipioCcf = trim((string) ($this->ccf['municipio'] ?? ''));
+                $distritoCcf = trim((string) ($this->ccf['distrito'] ?? ''));
+
+                if (in_array('00', [$departamentoCcf, $municipioCcf, $distritoCcf], true)) {
+                    $this->feedback = 'El CCF del POS atiende únicamente receptores nacionales; el código 00 (extranjeros) no está disponible.';
+
+                    return;
+                }
+
+                if (! CatalogoGeoMh::existe($departamentoCcf, $municipioCcf, $distritoCcf, false)
+                    || in_array('', [$departamentoCcf, $municipioCcf, $distritoCcf], true)) {
+                    $this->feedback = 'Los datos geográficos del CCF no son válidos o están incompletos según el catálogo MH vigente. Revisa departamento, municipio y distrito.';
+
+                    return;
+                }
+
                 $receptor = $this->ccf;
                 if ($correoLimpio !== '') {
                     $receptor['correo'] = $correoLimpio;
@@ -636,6 +720,38 @@ class ChargeOrder extends PosPage
         }
 
         return true;
+    }
+
+    /**
+     * @return list<array{codigo: string, nombre: string, etiqueta: string}>
+     */
+    public function getDepartamentosCcfProperty(): array
+    {
+        return CatalogoGeoMh::departamentos();
+    }
+
+    /**
+     * @return list<array{codigo: string, nombre: string, etiqueta: string}>
+     */
+    public function getMunicipiosCcfProperty(): array
+    {
+        return CatalogoGeoMh::municipios(trim((string) ($this->ccf['departamento'] ?? '')));
+    }
+
+    /**
+     * @return list<array{codigo: string, nombre: string, etiqueta: string}>
+     */
+    public function getDistritosCcfProperty(): array
+    {
+        return CatalogoGeoMh::distritos(
+            trim((string) ($this->ccf['departamento'] ?? '')),
+            trim((string) ($this->ccf['municipio'] ?? '')),
+        );
+    }
+
+    public function getCatalogoGeoVersionProperty(): string
+    {
+        return CatalogoGeoMh::version();
     }
 
     public function getRequiereIdentificacionProperty(): bool
@@ -875,6 +991,42 @@ class ChargeOrder extends PosPage
     public function getHasPendingKitchenLinesProperty(): bool
     {
         return $this->activeDetails->contains(fn ($line): bool => $line->tanda_id === null);
+    }
+
+    private function depurarCcfSeleccionado(): ?string
+    {
+        $departamento = trim((string) ($this->ccf['departamento'] ?? ''));
+        $municipio = trim((string) ($this->ccf['municipio'] ?? ''));
+        $distrito = trim((string) ($this->ccf['distrito'] ?? ''));
+
+        if ($departamento === '' && $municipio === '' && $distrito === '') {
+            return null;
+        }
+
+        $teniaExtranjero = in_array('00', [$departamento, $municipio, $distrito], true);
+        $depurado = CatalogoGeoMh::depurar($departamento, $municipio, $distrito);
+
+        $this->ccf['departamento'] = $depurado['departamento'];
+        $this->ccf['municipio'] = $depurado['municipio'];
+        $this->ccf['distrito'] = $depurado['distrito'];
+
+        if ($depurado['primer_nivel_invalido'] === null) {
+            return null;
+        }
+
+        $detalle = match ($depurado['primer_nivel_invalido']) {
+            'departamento' => 'Se limpiaron departamento, municipio y distrito.',
+            'municipio' => 'Se limpiaron municipio y distrito.',
+            'distrito' => 'Se limpió el distrito.',
+            default => 'Se limpiaron los códigos geográficos inválidos.',
+        };
+
+        $notaExtranjero = $teniaExtranjero
+            ? ' El código 00 (extranjeros) no está disponible para CCF en este POS.'
+            : '';
+
+        return 'El contribuyente frecuente tenía códigos geográficos anteriores al catálogo MH vigente. '
+            .$detalle.$notaExtranjero.' Los demás datos fiscales se conservaron; selecciona los códigos vigentes.';
     }
 
     /**

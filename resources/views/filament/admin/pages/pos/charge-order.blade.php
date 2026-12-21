@@ -533,65 +533,88 @@
                         </button>
                     </header>
 
-                    @if ($ccfModalError)
-                        <div class="bw-pos-feedback is-error" role="alert">{{ $ccfModalError }}</div>
-                    @endif
+                    <div class="bw-pos-ccf-dialog-body">
+                        @if ($ccfModalError)
+                            <div class="bw-pos-feedback is-error" role="alert">{{ $ccfModalError }}</div>
+                        @endif
 
-                    <div class="bw-pos-ccf-form-grid">
-                        <label class="bw-pos-ccf-field">
-                            <span>NIT *</span>
-                            <input type="text" wire:model="ccf.nit" maxlength="18" placeholder="06141203181110" class="bw-pos-compact-input">
-                        </label>
-                        <label class="bw-pos-ccf-field">
-                            <span>NRC *</span>
-                            <input type="text" wire:model="ccf.nrc" maxlength="10" placeholder="1234567" class="bw-pos-compact-input">
-                        </label>
-                        <label class="bw-pos-ccf-field is-span-2">
-                            <span>Nombre o razón social *</span>
-                            <input type="text" wire:model="ccf.nombre" maxlength="200" placeholder="Empresa S.A. de C.V." class="bw-pos-compact-input">
-                        </label>
-                        <label class="bw-pos-ccf-field is-span-2">
-                            <span>Nombre comercial</span>
-                            <input type="text" wire:model="ccf.nombreComercial" maxlength="150" placeholder="Opcional" class="bw-pos-compact-input">
-                        </label>
-                        <label class="bw-pos-ccf-field">
-                            <span>Cód. actividad (CAT-019) *</span>
-                            <input type="text" wire:model="ccf.codActividad" maxlength="10" placeholder="62010" class="bw-pos-compact-input">
-                        </label>
-                        <label class="bw-pos-ccf-field">
-                            <span>Descripción actividad *</span>
-                            <input type="text" wire:model="ccf.descActividad" maxlength="150" placeholder="Actividad económica" class="bw-pos-compact-input">
-                        </label>
-                        <label class="bw-pos-ccf-field">
-                            <span>Departamento (2 díg.) *</span>
-                            <input type="text" wire:model="ccf.departamento" maxlength="2" placeholder="06" class="bw-pos-compact-input">
-                        </label>
-                        <label class="bw-pos-ccf-field">
-                            <span>Municipio (2 díg.) *</span>
-                            <input type="text" wire:model="ccf.municipio" maxlength="2" placeholder="23" class="bw-pos-compact-input">
-                        </label>
-                        <label class="bw-pos-ccf-field">
-                            <span>Distrito (2 díg.) *</span>
-                            <input type="text" wire:model="ccf.distrito" maxlength="2" placeholder="14" class="bw-pos-compact-input">
-                        </label>
-                        <label class="bw-pos-ccf-field">
-                            <span>Teléfono</span>
-                            <input type="text" wire:model="ccf.telefono" maxlength="30" placeholder="Opcional" class="bw-pos-compact-input">
-                        </label>
-                        <label class="bw-pos-ccf-field is-span-2">
-                            <span>Dirección (complemento) *</span>
-                            <input type="text" wire:model="ccf.direccion" maxlength="200" placeholder="Dirección fiscal completa" class="bw-pos-compact-input">
-                        </label>
-                        <label class="bw-pos-ccf-field is-span-2">
-                            <span>Correo electrónico (opcional · 6–100)</span>
-                            <input type="email" wire:model="ccf.correo" maxlength="100" placeholder="facturas@empresa.com" class="bw-pos-compact-input">
+                        @if ($ccfModalAviso)
+                            <div class="bw-pos-feedback is-warning" role="status">{{ $ccfModalAviso }}</div>
+                        @endif
+
+                        <div class="bw-pos-ccf-form-grid">
+                            <label class="bw-pos-ccf-field">
+                                <span>NIT *</span>
+                                <input type="text" wire:model="ccf.nit" maxlength="18" placeholder="06141203181110" class="bw-pos-compact-input">
+                            </label>
+                            <label class="bw-pos-ccf-field">
+                                <span>NRC *</span>
+                                <input type="text" wire:model="ccf.nrc" maxlength="10" placeholder="1234567" class="bw-pos-compact-input">
+                            </label>
+                            <label class="bw-pos-ccf-field is-span-2">
+                                <span>Nombre o razón social *</span>
+                                <input type="text" wire:model="ccf.nombre" maxlength="200" placeholder="Empresa S.A. de C.V." class="bw-pos-compact-input">
+                            </label>
+                            <label class="bw-pos-ccf-field is-span-2">
+                                <span>Nombre comercial</span>
+                                <input type="text" wire:model="ccf.nombreComercial" maxlength="150" placeholder="Opcional" class="bw-pos-compact-input">
+                            </label>
+                            <label class="bw-pos-ccf-field">
+                                <span>Cód. actividad (CAT-019) *</span>
+                                <input type="text" wire:model="ccf.codActividad" maxlength="10" placeholder="62010" class="bw-pos-compact-input">
+                            </label>
+                            <label class="bw-pos-ccf-field">
+                                <span>Descripción actividad *</span>
+                                <input type="text" wire:model="ccf.descActividad" maxlength="150" placeholder="Actividad económica" class="bw-pos-compact-input">
+                            </label>
+                            <label class="bw-pos-ccf-field">
+                                <span>Departamento *</span>
+                                <select wire:model.live="ccf.departamento" class="bw-pos-compact-input">
+                                    <option value="">Selecciona…</option>
+                                    @foreach ($this->departamentosCcf as $opcion)
+                                        <option value="{{ $opcion['codigo'] }}">{{ $opcion['etiqueta'] }}</option>
+                                    @endforeach
+                                </select>
+                            </label>
+                            <label class="bw-pos-ccf-field">
+                                <span>Municipio *</span>
+                                <select wire:model.live="ccf.municipio" class="bw-pos-compact-input" @disabled($this->municipiosCcf === [])>
+                                    <option value="">{{ $this->municipiosCcf === [] ? 'Selecciona departamento' : 'Selecciona…' }}</option>
+                                    @foreach ($this->municipiosCcf as $opcion)
+                                        <option value="{{ $opcion['codigo'] }}">{{ $opcion['etiqueta'] }}</option>
+                                    @endforeach
+                                </select>
+                            </label>
+                            <label class="bw-pos-ccf-field">
+                                <span>Distrito *</span>
+                                <select wire:model.live="ccf.distrito" class="bw-pos-compact-input" @disabled($this->distritosCcf === [])>
+                                    <option value="">{{ $this->distritosCcf === [] ? 'Selecciona municipio' : 'Selecciona…' }}</option>
+                                    @foreach ($this->distritosCcf as $opcion)
+                                        <option value="{{ $opcion['codigo'] }}">{{ $opcion['etiqueta'] }}</option>
+                                    @endforeach
+                                </select>
+                            </label>
+                            <label class="bw-pos-ccf-field">
+                                <span>Teléfono</span>
+                                <input type="text" wire:model="ccf.telefono" maxlength="30" placeholder="Opcional" class="bw-pos-compact-input">
+                            </label>
+                            <label class="bw-pos-ccf-field is-span-2">
+                                <span>Dirección (complemento) *</span>
+                                <input type="text" wire:model="ccf.direccion" maxlength="200" placeholder="Dirección fiscal completa" class="bw-pos-compact-input">
+                            </label>
+                            <label class="bw-pos-ccf-field is-span-2">
+                                <span>Correo electrónico (opcional · 6–100)</span>
+                                <input type="email" wire:model="ccf.correo" maxlength="100" placeholder="facturas@empresa.com" class="bw-pos-compact-input">
+                            </label>
+                        </div>
+
+                        <p class="bw-pos-ccf-catalog-note">{{ $this->catalogoGeoVersion }} · Solo receptores nacionales: el código 00 (extranjeros) no está disponible en CCF.</p>
+
+                        <label class="bw-pos-ccf-save-toggle">
+                            <input type="checkbox" wire:model="guardarContribuyenteFrecuente">
+                            <span>Guardar en contribuyentes frecuentes de este establecimiento</span>
                         </label>
                     </div>
-
-                    <label class="bw-pos-ccf-save-toggle">
-                        <input type="checkbox" wire:model="guardarContribuyenteFrecuente">
-                        <span>Guardar en contribuyentes frecuentes de este establecimiento</span>
-                    </label>
 
                     <footer class="bw-pos-combo-dialog-footer">
                         <button type="button" wire:click="cerrarModalCcf" class="bw-pos-secondary-button">Cancelar</button>
