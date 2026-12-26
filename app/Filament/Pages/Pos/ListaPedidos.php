@@ -9,7 +9,9 @@ use App\Enums\EstadoLineaPedido;
 use App\Enums\TipoPedido;
 use App\Models\Pedido;
 use App\Services\PedidoService;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Computed;
 use Livewire\WithPagination;
 
@@ -163,6 +165,7 @@ class ListaPedidos extends PosPage
 
         $code = preg_replace('/\D/', '', trim($this->search));
         $search = trim($this->search);
+        $activeDetails = fn (Builder $details) => $details->where('estado_linea', EstadoLineaPedido::ACTIVA->value);
 
         return Pedido::query()
             ->where('establecimiento_id', $establishment->getKey())
@@ -187,16 +190,11 @@ class ListaPedidos extends PosPage
                     }
                 });
             })
-            ->with(['mesa', 'usuario', 'pedidoOrigen:id,codigo_corto', 'detalles'])
+            ->with(['mesa:id,numero', 'pedidoOrigen:id,codigo_corto'])
+            ->withSum(['detalles as cantidad_activa' => $activeDetails], 'cantidad')
+            ->withSum(['detalles as total_activo' => $activeDetails], DB::raw('cantidad * precio_unitario'))
             ->orderByDesc('id')
             ->paginate(50);
-    }
-
-    public function orderTotal(Pedido $pedido): float
-    {
-        return (float) $pedido->detalles
-            ->where('estado_linea', EstadoLineaPedido::ACTIVA)
-            ->sum(fn ($detalle): float => (float) $detalle->precio_unitario * (int) $detalle->cantidad);
     }
 
     public function orderContextLabel(Pedido $pedido): string
@@ -204,13 +202,6 @@ class ListaPedidos extends PosPage
         return $pedido->tipo_pedido === TipoPedido::MESA
             ? 'Mesa '.$pedido->mesa?->numero
             : 'Mostrador';
-    }
-
-    public function orderItemCount(Pedido $pedido): int
-    {
-        return (int) $pedido->detalles
-            ->where('estado_linea', EstadoLineaPedido::ACTIVA)
-            ->sum('cantidad');
     }
 
     public function estadoLabel(Pedido $pedido): string

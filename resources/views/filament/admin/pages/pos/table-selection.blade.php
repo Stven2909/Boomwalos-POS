@@ -68,7 +68,7 @@
                             >
                                 <span class="bw-pos-takeaway-code">{{ $order->codigoCortoLabel() }}</span>
                                 <strong class="bw-pos-takeaway-customer">{{ $order->nombreClienteLabel() }}</strong>
-                                <span class="bw-pos-takeaway-total">{{ $this->money($order->total()) }}</span>
+                                <span class="bw-pos-takeaway-total">{{ $this->money((float) $order->total_activo) }}</span>
                                 <span class="bw-pos-takeaway-meta">
                                     <span class="bw-pos-takeaway-state">{{ $order->estado_comercial->label() }}</span>
                                     <span class="bw-pos-takeaway-time">{{ $order->created_at?->format('H:i') }}</span>

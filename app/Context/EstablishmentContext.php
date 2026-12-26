@@ -17,6 +17,9 @@ class EstablishmentContext implements EstablishmentContextInterface
 
     private ?int $userId = null;
 
+    /** @var array<int, bool> */
+    private array $accessCache = [];
+
     public function id(): int
     {
         return $this->idOrNull() ?? throw ValidationException::withMessages([
@@ -124,6 +127,7 @@ class EstablishmentContext implements EstablishmentContextInterface
         $this->establishmentId = null;
         $this->establishment = null;
         $this->userId = auth()->id();
+        $this->accessCache = [];
     }
 
     public function accessible(): Collection
@@ -149,23 +153,27 @@ class EstablishmentContext implements EstablishmentContextInterface
     {
         $this->refreshUserScope();
 
+        if (array_key_exists($establishmentId, $this->accessCache)) {
+            return $this->accessCache[$establishmentId];
+        }
+
         $user = auth()->user();
 
         if (! $user instanceof User) {
-            return Establecimiento::query()->whereKey($establishmentId)->exists();
+            return $this->accessCache[$establishmentId] = Establecimiento::query()->whereKey($establishmentId)->exists();
         }
 
         if ($user->hasRole('administrador')) {
-            return Establecimiento::query()->whereKey($establishmentId)->exists();
+            return $this->accessCache[$establishmentId] = Establecimiento::query()->whereKey($establishmentId)->exists();
         }
 
         if ($user->establecimientos()->whereKey($establishmentId)->exists()) {
-            return true;
+            return $this->accessCache[$establishmentId] = true;
         }
 
         // Compatibility for the existing single-tenant installation. New
         // production tenants must assign every operator to a branch.
-        return ! config('pos.require_explicit_establishment', false)
+        return $this->accessCache[$establishmentId] = ! config('pos.require_explicit_establishment', false)
             && Establecimiento::query()->count() === 1
             && Establecimiento::query()->whereKey($establishmentId)->exists();
     }
@@ -177,6 +185,7 @@ class EstablishmentContext implements EstablishmentContextInterface
         if ($this->userId !== null && $userId !== $this->userId) {
             $this->establishmentId = null;
             $this->establishment = null;
+            $this->accessCache = [];
         }
 
         $this->userId = $userId;

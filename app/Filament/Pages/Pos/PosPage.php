@@ -15,6 +15,12 @@ abstract class PosPage extends Page
 {
     protected static bool $shouldRegisterNavigation = false;
 
+    private bool $cashSessionLoaded = false;
+
+    private ?int $cashSessionBranchId = null;
+
+    private ?SesionCaja $cachedCashSession = null;
+
     public static function canAccess(): bool
     {
         return auth()->check() && auth()->user()->can('crear_pedido');
@@ -51,7 +57,14 @@ abstract class PosPage extends Page
             return null;
         }
 
-        return SesionCaja::query()
+        if ($this->cashSessionLoaded && $this->cashSessionBranchId === $establishmentId) {
+            return $this->cachedCashSession;
+        }
+
+        $this->cashSessionBranchId = $establishmentId;
+        $this->cashSessionLoaded = true;
+
+        return $this->cachedCashSession = SesionCaja::query()
             ->where('establecimiento_id', $establishmentId)
             ->whereNull('fecha_cierre')
             ->latest('id')

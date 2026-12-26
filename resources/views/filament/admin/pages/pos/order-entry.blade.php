@@ -202,7 +202,7 @@
                     @if ($category === 'combos')
                         <!-- GRID DE COMBOS -->
                         <section class="bw-pos-combo-grid" aria-label="Combos disponibles">
-                            @forelse ($this->availableCombos() as $combo)
+                            @forelse ($this->combos as $combo)
                                 <button type="button" wire:key="combo-{{ $combo->getKey() }}" class="bw-pos-combo-card" style="--bw-cat-color: #75556d" wire:click="openCombo({{ $combo->getKey() }})" aria-label="Configurar {{ $combo->nombre }}">
                                     <div class="bw-pos-product-copy bw-pos-combo-copy">
                                         <div class="bw-pos-product-meta">

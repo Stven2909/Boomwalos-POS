@@ -25,27 +25,39 @@
                 </div>
             @endforeach
 
+            @php
+                $flow = $this->flowSettings;
+                $turnoSales = $this->turnoSales;
+                $daySales = $this->daySales;
+                $moneda = $this->simboloMoneda;
+                $openCount = $this->openCount;
+                $pendingCount = $this->pendingCount;
+                $cashState = $this->cashState;
+                $turnoExpensesTotal = $cashState ? $this->turnoExpensesTotal : 0;
+                $turnoExpenses = ($cashState && $expenseModalOpen) ? $this->turnoExpenses : [];
+            @endphp
+
             <section class="bw-pos-sales-summary" aria-label="Resumen de ventas">
                 <div class="bw-pos-sales-stat">
                     <span>Ventas del turno</span>
                     <strong>
-                        @if ($this->turnoSales === null)
+                        @if ($turnoSales === null)
                             —
                         @else
-                            {{ $this->simboloMoneda }}{{ number_format((float) $this->turnoSales, 2, '.', ',') }}
+                            {{ $moneda }}{{ number_format((float) $turnoSales, 2, '.', ',') }}
                         @endif
                     </strong>
                 </div>
                 <div class="bw-pos-sales-stat">
                     <span>Ventas del día</span>
-                    <strong>{{ $this->simboloMoneda }}{{ number_format((float) $this->daySales, 2, '.', ',') }}</strong>
+                    <strong>{{ $moneda }}{{ number_format((float) $daySales, 2, '.', ',') }}</strong>
                 </div>
-                @if ($this->cashState)
+                @if ($cashState)
                     <button type="button" wire:click="openExpenseModal" class="bw-pos-sales-stat bw-pos-sales-stat-action">
                         <span>Reportar gasto</span>
                         <strong>
-                            @if ($this->turnoExpensesTotal > 0)
-                                -{{ $this->simboloMoneda }}{{ number_format($this->turnoExpensesTotal, 2, '.', ',') }}
+                            @if ($turnoExpensesTotal > 0)
+                                -{{ $moneda }}{{ number_format($turnoExpensesTotal, 2, '.', ',') }}
                             @else
                                 + Agregar
                             @endif
@@ -55,11 +67,11 @@
             </section>
 
             <section
-                class="bw-pos-service-options bw-pos-service-options-five {{ ($this->flowSettings->mostradorPrepago xor $this->flowSettings->mesaPostpago) ? 'has-single-flow' : '' }}"
+                class="bw-pos-service-options bw-pos-service-options-five {{ ($flow->mostradorPrepago xor $flow->mesaPostpago) ? 'has-single-flow' : '' }}"
                 aria-label="Acciones del punto de venta"
             >
-                @if ($this->flowSettings->mostradorPrepago)
-                <button type="button" wire:click="startNewOrder" class="bw-pos-service-card bw-pos-service-primary bw-pos-service-flow bw-pos-service-flow-counter {{ $this->flowSettings->predeterminado === \App\Enums\FlujoPos::MOSTRADOR_PREPAGO ? 'is-default' : '' }}">
+                @if ($flow->mostradorPrepago)
+                <button type="button" wire:click="startNewOrder" class="bw-pos-service-card bw-pos-service-primary bw-pos-service-flow bw-pos-service-flow-counter {{ $flow->predeterminado === \App\Enums\FlujoPos::MOSTRADOR_PREPAGO ? 'is-default' : '' }}">
                     <span class="bw-pos-service-icon" aria-hidden="true">
                         <x-heroicon-o-plus-circle class="h-9 w-9" />
                     </span>
@@ -74,15 +86,15 @@
                     </span>
                     <strong>Consultar pedido</strong>
                     <span>
-                        {{ $this->openCount > 0 ? 'Pedidos abiertos' : 'Sin pedidos abiertos' }}
-                        @if ($this->openCount > 0)
-                            <b class="bw-pos-pending-badge">{{ $this->openCount }}</b>
+                        {{ $openCount > 0 ? 'Pedidos abiertos' : 'Sin pedidos abiertos' }}
+                        @if ($openCount > 0)
+                            <b class="bw-pos-pending-badge">{{ $openCount }}</b>
                         @endif
                     </span>
                 </button>
 
-                @if ($this->flowSettings->mesaPostpago)
-                <button type="button" wire:click="openTables" class="bw-pos-service-card bw-pos-service-primary bw-pos-service-flow bw-pos-service-flow-table {{ $this->flowSettings->predeterminado === \App\Enums\FlujoPos::MESA_POSTPAGO ? 'is-default' : '' }}">
+                @if ($flow->mesaPostpago)
+                <button type="button" wire:click="openTables" class="bw-pos-service-card bw-pos-service-primary bw-pos-service-flow bw-pos-service-flow-table {{ $flow->predeterminado === \App\Enums\FlujoPos::MESA_POSTPAGO ? 'is-default' : '' }}">
                     <span class="bw-pos-service-icon" aria-hidden="true">
                         <x-heroicon-o-table-cells class="h-9 w-9" />
                     </span>
@@ -97,9 +109,9 @@
                     </span>
                     <strong>Pedidos por cobrar</strong>
                     <span>
-                        {{ $this->pendingCount > 0 ? 'Pendientes en caja' : 'Sin pendientes en caja' }}
-                        @if ($this->pendingCount > 0)
-                            <b class="bw-pos-pending-badge">{{ $this->pendingCount }}</b>
+                        {{ $pendingCount > 0 ? 'Pendientes en caja' : 'Sin pendientes en caja' }}
+                        @if ($pendingCount > 0)
+                            <b class="bw-pos-pending-badge">{{ $pendingCount }}</b>
                         @endif
                     </span>
                 </button>
@@ -110,8 +122,8 @@
                     </span>
                     <strong>Estado de caja</strong>
                     <span>
-                        @if ($this->cashState)
-                            Turno activo · abierta {{ $this->cashState['fecha_apertura']?->format('H:i') }}
+                        @if ($cashState)
+                            Turno activo · abierta {{ $cashState['fecha_apertura']?->format('H:i') }}
                         @else
                             Sin turno activo · abrir caja
                         @endif
@@ -184,17 +196,17 @@
                         </label>
                     </div>
 
-                    @if ($this->turnoExpenses !== [])
+                    @if ($turnoExpenses !== [])
                         <div class="bw-cash-expenses-box" style="margin-top: 12px;">
                             <div class="bw-cash-expenses-head">
                                 <h3>Gastos ya reportados en este turno</h3>
-                                <span class="bw-cash-expenses-total">-{{ $this->simboloMoneda }}{{ number_format($this->turnoExpensesTotal, 2, '.', ',') }}</span>
+                                <span class="bw-cash-expenses-total">-{{ $moneda }}{{ number_format($turnoExpensesTotal, 2, '.', ',') }}</span>
                             </div>
                             <ul class="bw-cash-expenses-list">
-                                @foreach ($this->turnoExpenses as $item)
+                                @foreach ($turnoExpenses as $item)
                                     <li wire:key="turno-gasto-{{ $item['id'] }}" class="bw-cash-expense-item">
                                         <span>{{ $item['concepto'] }} <small>({{ $item['hora'] }} · {{ $item['usuario'] }})</small></span>
-                                        <strong>-{{ $this->simboloMoneda }}{{ number_format($item['monto'], 2, '.', ',') }}</strong>
+                                        <strong>-{{ $moneda }}{{ number_format($item['monto'], 2, '.', ',') }}</strong>
                                     </li>
                                 @endforeach
                             </ul>

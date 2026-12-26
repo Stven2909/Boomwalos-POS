@@ -8,6 +8,7 @@ use App\Filament\Pages\Pos\ListaPedidos;
 use App\Filament\Pages\Pos\ServiceSelection;
 use App\Contracts\BrandingServiceInterface;
 
+use Filament\Facades\Filament;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -28,6 +29,10 @@ class AdminPanelProvider extends PanelProvider
 {
     public function panel(Panel $panel): Panel
     {
+        // Reutiliza el layout de Filament y omite navegación/topbar ya reemplazados en POS, caja y dashboard de cajero.
+        $showPanelNavigation = static fn (): bool => ! request()->routeIs('filament.admin.pages.pos.*', 'filament.admin.pages.caja.*')
+            && ! (request()->routeIs('filament.admin.pages.dashboard') && Filament::auth()->user()?->hasRole('cajero'));
+
         return $panel
             ->default()
             ->id('admin')
@@ -44,6 +49,8 @@ class AdminPanelProvider extends PanelProvider
             ])
             ->font('Manrope')
             ->darkMode(false)
+            ->topbar($showPanelNavigation)
+            ->navigation($showPanelNavigation)
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')
             ->pages([

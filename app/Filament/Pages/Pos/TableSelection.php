@@ -14,7 +14,10 @@ use App\Models\Pedido;
 use App\Models\UbicacionMesa;
 use App\Services\PedidoService;
 use App\Services\PoliticaFlujosPos;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Computed;
 
 class TableSelection extends PosPage
 {
@@ -82,7 +85,8 @@ class TableSelection extends PosPage
      *
      * @return array<int, array{nombre: string, flujo: string, etiqueta: string}>
      */
-    public function getAvailableZonesProperty(): array
+    #[Computed]
+    public function availableZones(): array
     {
         $politica = app(PoliticaFlujosPos::class);
         $flujos = [];
@@ -378,7 +382,10 @@ class TableSelection extends PosPage
                 EstadoComercialPedido::PENDIENTE_COBRO->value,
             ])
             ->whereHas('detalles', fn ($query) => $query->where('estado_linea', EstadoLineaPedido::ACTIVA->value))
-            ->with(['detalles' => fn ($query) => $query->where('estado_linea', EstadoLineaPedido::ACTIVA->value)])
+            ->withSum(
+                ['detalles as total_activo' => fn (Builder $query) => $query->where('estado_linea', EstadoLineaPedido::ACTIVA->value)],
+                DB::raw('cantidad * precio_unitario'),
+            )
             ->latest('id')
             ->get();
     }

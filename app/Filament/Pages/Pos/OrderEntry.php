@@ -25,7 +25,9 @@ use App\Services\CobroService;
 use App\Services\ConfiguracionService;
 use App\Services\Orders\OrderLinePresenter;
 use App\Services\PedidoService;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Computed;
 
 class OrderEntry extends PosPage
 {
@@ -473,7 +475,7 @@ class OrderEntry extends PosPage
 
     public function openCombo(int $comboId): void
     {
-        $combo = $this->availableCombos()->firstWhere('id', $comboId);
+        $combo = $this->availableCombos()->with('opcionesCombo.productos')->find($comboId);
 
         if (! $combo) {
             $this->feedback = 'Este combo ya no está disponible.';
@@ -496,7 +498,7 @@ class OrderEntry extends PosPage
             return;
         }
 
-        $combo = $this->availableCombos()->firstWhere('id', $line->combo_id);
+        $combo = $this->availableCombos()->with('opcionesCombo.productos')->find($line->combo_id);
 
         if (! $combo) {
             $this->feedback = 'Este combo ya no está disponible para editar.';
@@ -1139,8 +1141,6 @@ class OrderEntry extends PosPage
 
     private $cachedCategories = null;
 
-    private $cachedAvailableCombos = null;
-
     public function getCategoriesProperty()
     {
         if ($this->cachedCategories === null) {
@@ -1216,21 +1216,30 @@ class OrderEntry extends PosPage
 
     public function getCombosProperty()
     {
-        return $this->availableCombos();
+        if ($this->category !== 'combos') {
+            return collect();
+        }
+
+        return $this->availableCombos()
+            ->with('opcionesCombo:id,combo_id,nombre,cantidad_requerida')
+            ->orderBy('nombre')
+            ->limit(100)
+            ->get();
     }
 
     public function getHasCombosProperty(): bool
     {
-        return $this->availableCombos()->isNotEmpty();
+        return $this->availableCombos()->exists();
     }
 
-    public function getSelectedComboProperty(): ?Combo
+    #[Computed]
+    public function selectedCombo(): ?Combo
     {
         if (! $this->selectedComboId) {
             return null;
         }
 
-        return $this->availableCombos()->firstWhere('id', $this->selectedComboId);
+        return $this->availableCombos()->with('opcionesCombo.productos')->find($this->selectedComboId);
     }
 
     public function getSelectedMasaProductProperty(): ?Producto
@@ -1597,19 +1606,11 @@ class OrderEntry extends PosPage
         }
     }
 
-    private function availableCombos()
+    private function availableCombos(): Builder
     {
-        if ($this->cachedAvailableCombos === null) {
-            $this->cachedAvailableCombos = Combo::query()
-                ->with('opcionesCombo.productos')
-                ->porEstablecimiento($this->establishment()->getKey())
-                ->where('disponibilidad', DisponibilidadProducto::DISPONIBLE->value)
-                ->orderBy('nombre')
-                ->limit(100)
-                ->get();
-        }
-
-        return $this->cachedAvailableCombos;
+        return Combo::query()
+            ->porEstablecimiento($this->establishment()->getKey())
+            ->where('disponibilidad', DisponibilidadProducto::DISPONIBLE->value);
     }
 
     private function emptyComboSelection(Combo $combo): array

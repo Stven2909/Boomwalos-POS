@@ -15,6 +15,7 @@ use App\Contracts\FiscalGatewayInterface;
 use App\Contracts\KitchenDispatcherInterface;
 use App\Services\AuditLogger;
 use App\Services\BrandingService;
+use App\Services\ConfiguracionService;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
@@ -28,6 +29,7 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->app->singleton(EstablishmentContextInterface::class, EstablishmentContext::class);
         $this->app->singleton(BrandingServiceInterface::class, BrandingService::class);
+        $this->app->scoped(ConfiguracionService::class);
 
         $this->app->bind(FiscalGatewayInterface::class, function (): FiscalGatewayInterface {
             return config('fiscal.gateway') === 'mock'

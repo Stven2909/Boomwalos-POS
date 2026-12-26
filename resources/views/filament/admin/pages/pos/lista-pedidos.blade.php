@@ -86,13 +86,13 @@
                                 </span>
                             @endif
                             <span>{{ $order->origen_pedido?->label() }}</span>
-                            <span>{{ $this->orderItemCount($order) }} ítems</span>
+                            <span>{{ (int) $order->cantidad_activa }} ítems</span>
                             <span class="bw-pos-order-state {{ $orderStateClass }}">
                                 {{ $this->estadoLabel($order) }}
                             </span>
                         </span>
                         <span class="bw-pos-order-amount">
-                            <strong>{{ $this->money($this->orderTotal($order)) }}</strong>
+                            <strong>{{ $this->money((float) $order->total_activo) }}</strong>
                             <span class="bw-pos-order-actions">
                                 @if ($order->estado_comercial?->isPayable() || $order->estado_comercial === \App\Enums\EstadoComercialPedido::ABIERTO)
                                     <button type="button" wire:click="openOrder({{ $order->getKey() }})" class="bw-pos-action-button is-primary">

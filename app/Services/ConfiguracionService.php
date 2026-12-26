@@ -8,6 +8,9 @@ use Illuminate\Support\Facades\Cache;
 
 class ConfiguracionService
 {
+    /** @var array<int, array<string, mixed>> */
+    private array $branchConfigs = [];
+
     public function __construct(private readonly EstablishmentContextInterface $establishmentContext) {}
 
     private const TIPOS = [
@@ -23,24 +26,13 @@ class ConfiguracionService
     public function get(string $clave, mixed $default = null): mixed
     {
         $establecimientoId = $this->establishmentId();
-        $cacheKey = $this->cacheKey($establecimientoId, $clave);
+        $configs = $this->loadBranchConfigs($establecimientoId);
 
-        $cached = Cache::get($cacheKey, new \stdClass);
-
-        if (! $cached instanceof \stdClass) {
-            return $cached;
+        if (array_key_exists($clave, $configs) && $configs[$clave] !== null) {
+            return $configs[$clave];
         }
 
-        $valor = Configuracion::query()
-            ->where('establecimiento_id', $establecimientoId)
-            ->where('clave', $clave)
-            ->value('valor');
-
-        $resolved = $valor !== null ? $valor : $default;
-
-        Cache::put($cacheKey, $resolved, now()->addDay());
-
-        return $resolved;
+        return $default;
     }
 
     public function set(string $clave, mixed $valor): void
@@ -54,6 +46,10 @@ class ConfiguracionService
             ['valor' => $valor],
         );
 
+        if (array_key_exists($establecimientoId, $this->branchConfigs)) {
+            $this->branchConfigs[$establecimientoId][$clave] = $valor;
+        }
+
         Cache::forget($this->cacheKey($establecimientoId, $clave));
     }
 
@@ -61,15 +57,29 @@ class ConfiguracionService
     {
         $establecimientoId = $this->establishmentId();
 
-        return Configuracion::query()
-            ->where('establecimiento_id', $establecimientoId)
-            ->where('clave', $clave)
-            ->exists();
+        return array_key_exists($clave, $this->loadBranchConfigs($establecimientoId));
     }
 
     public function forget(string $clave): void
     {
-        Cache::forget($this->cacheKey($this->establishmentId(), $clave));
+        $establecimientoId = $this->establishmentId();
+
+        unset($this->branchConfigs[$establecimientoId][$clave]);
+        Cache::forget($this->cacheKey($establecimientoId, $clave));
+    }
+
+    /** @return array<string, mixed> */
+    private function loadBranchConfigs(int $establecimientoId): array
+    {
+        if (! array_key_exists($establecimientoId, $this->branchConfigs)) {
+            $this->branchConfigs[$establecimientoId] = Configuracion::query()
+                ->where('establecimiento_id', $establecimientoId)
+                ->get(['clave', 'valor'])
+                ->mapWithKeys(fn (Configuracion $row): array => [$row->clave => $row->valor])
+                ->all();
+        }
+
+        return $this->branchConfigs[$establecimientoId];
     }
 
     private function validate(string $clave, mixed $valor): void
